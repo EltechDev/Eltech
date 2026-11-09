@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.rozetka.domain.repository.UsersRepository
 import com.rozetka.model.User
 import com.rozetka.domain.util.StringObject
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,7 +37,7 @@ class StudentCardViewModel(
                             _uiState.value = StudentCardUiState.Success(userModel)
                         },
                         onFailure = { throwable ->
-                            _uiState.value = StudentCardUiState.Error("Ошибка: ${throwable.message}")
+                            _uiState.value = StudentCardUiState.Error(throwable.toUserMessage())
                         }
                     )
                 }

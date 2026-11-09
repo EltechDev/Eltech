@@ -127,8 +127,7 @@ fun ChangeStatusBarIconsColor(darkIcons: Boolean) {
 
     val window = view.context.findWindow()
 
-    WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkIcons
-
+    WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons
 }
 
 fun Context.findWindow(): Window {

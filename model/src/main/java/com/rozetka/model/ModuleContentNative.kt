@@ -1,5 +1,7 @@
 package com.rozetka.model
 
+import kotlinx.serialization.Serializable
+
 data class ModuleContentNative(
     val title: String,
     val textHtml: String,
@@ -8,6 +10,7 @@ data class ModuleContentNative(
     val links: List<AttachmentItem>
 )
 
+@Serializable
 data class AttachmentItem(
     val name: String,
     val url: String

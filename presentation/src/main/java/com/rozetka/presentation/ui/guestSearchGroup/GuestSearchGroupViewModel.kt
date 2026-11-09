@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rozetka.domain.util.StringObject
 import com.rozetka.network.MospolytechMethods
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,18 +40,17 @@ class GuestSearchGroupViewModel(
         viewModelScope.launch {
             _uiState.value = GuestGroupUiState.Loading
             try {
-                // Вызываем ваш новый метод
                 val groups = repository.getGroupsList()
 
                 if (groups.isNotEmpty()) {
-                    allGroupsCache = groups.sorted() // Сортируем по алфавиту
+                    allGroupsCache = groups.sorted()
                     _uiState.value = GuestGroupUiState.Success(allGroupsCache)
                 } else {
                     _uiState.value = GuestGroupUiState.Error("Список групп пуст")
                 }
             } catch (e: Exception) {
                 _uiState.value = GuestGroupUiState.Error(
-                    e.message ?: "Ошибка загрузки списка групп"
+                    e.toUserMessage()
                 )
             }
         }
@@ -63,7 +63,6 @@ class GuestSearchGroupViewModel(
 
     private fun filterGroups(query: String) {
         val currentState = _uiState.value
-        // Фильтруем только если у нас уже есть загруженные данные или мы показываем результат поиска
         if (allGroupsCache.isNotEmpty()) {
             val filtered = if (query.isBlank()) {
                 allGroupsCache
@@ -76,8 +75,9 @@ class GuestSearchGroupViewModel(
         }
     }
 
-    fun onGroupSelected(groupName: String) {
+    fun onGroupSelected(context: android.content.Context, groupName: String) {
         StringObject.groupName = groupName
+        com.rozetka.data.SecureStorage(context.applicationContext).saveGroupName(groupName)
     }
 
     fun retry() {

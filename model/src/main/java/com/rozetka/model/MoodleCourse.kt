@@ -28,7 +28,8 @@ data class CourseModule(
     val name: String,
     val type: ModuleType,
     val link: String,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val instanceId: String? = null
 )
 
 @Serializable
@@ -70,28 +71,30 @@ data class QuizInfoNative(
 @Serializable
 data class ActiveQuizAttempt(
     val attemptId: String,
-    val cmid: String, // ID модуля курса
+    val cmid: String,
     val sesskey: String,
     val questions: List<QuizQuestion>,
-    val hiddenInputs: Map<String, String> // Важные скрытые токены формы
+    val hiddenInputs: Map<String, String>
 )
 
 @Serializable
 data class QuizQuestion(
-    val slot: String, // Номер вопроса (например, "1")
-    val id: String, // Уникальный ID вопроса в Moodle
-    val text: String, // Текст вопроса
-    val sequenceCheck: String, // Защитный токен конкретного вопроса
+    val slot: String,
+    val id: String,
+    val text: String,
+    val sequenceCheck: String,
     val type: QuestionType,
-    val options: List<QuizOption>
+    val options: List<QuizOption>,
+    /** Question markup returned by mod_quiz_get_attempt_data, rendered without scraping. */
+    val html: String = ""
 )
 
 @Serializable
 data class QuizOption(
-    val id: String, // ID html-элемента
-    val name: String, // Имя поля для POST запроса (например, "q12345:1_answer")
-    val value: String, // Значение (например, "0", "1")
-    val text: String // Текст варианта ответа
+    val id: String,
+    val name: String,
+    val value: String,
+    val text: String
 )
 
 enum class QuestionType {

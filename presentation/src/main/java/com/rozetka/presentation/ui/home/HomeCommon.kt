@@ -8,6 +8,6 @@ fun extractImageUrl(htmlContent: String): String {
     val matcher = pattern.matcher(htmlContent)
     return if (matcher.find()) {
         val src = matcher.group(1) ?: ""
-        if (src.startsWith("http")) src else "https://e.mospolytech.ru/old/$src"
+        if (src.startsWith("http")) src else "https://old-e.mospolytech.ru/$src"
     } else ""
 }

@@ -9,6 +9,7 @@ import com.rozetka.model.campus.TeacherSmall
 import com.rozetka.model.campus.UniversityData
 import com.rozetka.network.MospolytechMethods
 import com.rozetka.network.campus.CampusApi
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,7 +62,7 @@ class EmployeesViewModel(
                 val universityData = campusApi.getTeachers(bearerToken = token)
                 _teachersUiState.value = TeachersCampusUiState.Success(universityData)
             } catch (e: Exception) {
-                _teachersUiState.value = TeachersCampusUiState.Error("error: ${e.message}")
+                _teachersUiState.value = TeachersCampusUiState.Error(e.toUserMessage())
             }
         }
     }
@@ -130,7 +131,7 @@ init {
                 }
             } catch (e: Exception) {
                 if (!isNextPage) {
-                    _uiState.value = EmployeesUiState.Error(e.message ?: "Ошибка поиска сотрудников")
+                    _uiState.value = EmployeesUiState.Error(e.toUserMessage())
                 } else {
                     _uiState.value = EmployeesUiState.Content(currentItems.toList(), isLoadingMore = false)
                 }

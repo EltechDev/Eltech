@@ -1,12 +1,19 @@
 package com.rozetka.presentation.ui.moodle
 
-import android.annotation.SuppressLint
-import android.net.http.SslError
-import android.webkit.CookieManager
-import android.webkit.SslErrorHandler
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,6 +22,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.rounded.AssignmentLate
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.School
@@ -31,13 +40,13 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.rozetka.model.MoodleCourse
 import com.rozetka.presentation.R
 import com.rozetka.presentation.ui.pay.LoadingState
 import com.rozetka.presentation.util.generateColorFromHash
 import com.rozetka.presentation.util.getNavigationBarHeightDp
 import com.rozetka.presentation.util.getSubjectIcon
+import com.rozetka.presentation.util.ExpressiveErrorState
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,20 +55,27 @@ fun MoodleScreen(
     onBackClick: () -> Unit,
     onCourseClick: (MoodleCourse) -> Unit,
     onDeadlinesClick: () -> Unit,
+    onAssignmentsClick: () -> Unit = {},
+    onGradesClick: () -> Unit = {},
+    onNotificationsClick: () -> Unit = {},
     viewModel: MoodleViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    LaunchedEffect(viewModel) { viewModel.checkExistingSession() }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Moodle (LMS)", fontWeight = FontWeight.Bold) },
+                title = { Text("Моё обучение", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                     }
                 },
                 actions = {
+                    IconButton(onClick = { viewModel.refresh() }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Обновить курсы")
+                    }
                     IconButton(onClick = onDeadlinesClick) {
                         Icon(ImageVector.vectorResource(R.drawable.calendar_outline_24), contentDescription = "Дедлайны")
                     }
@@ -67,17 +83,27 @@ fun MoodleScreen(
             )
         }
     ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             when (val state = uiState) {
-                is MoodleUiState.Initial -> InitialState(onAuthClick = { viewModel.startAuth() })
-                is MoodleUiState.Authenticating -> MoodleWebView(onSessionCaptured = { viewModel.onSessionCaptured(it) })
+                is MoodleUiState.Initial -> MoodleApiLogin(viewModel)
+                is MoodleUiState.Authenticating -> MoodleApiLogin(viewModel)
                 is MoodleUiState.Loading -> LoadingState()
                 is MoodleUiState.Success -> SuccessState(
                     courses = state.courses,
                     onCourseClick = onCourseClick,
-                    onDeadlinesClick = onDeadlinesClick
+                    onDeadlinesClick = onDeadlinesClick,
+                    onAssignmentsClick = onAssignmentsClick,
+                    onGradesClick = onGradesClick,
+                    onNotificationsClick = onNotificationsClick
                 )
-                is MoodleUiState.Error -> ErrorState(message = state.message, onRetry = { viewModel.startAuth() })
+                is MoodleUiState.Error -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.weight(1f)) {
+                        ExpressiveErrorState(message = state.message, onUpdate = { viewModel.refresh() })
+                    }
+                    TextButton(onClick = { viewModel.startAuth() }, modifier = Modifier.padding(bottom = getNavigationBarHeightDp() + 24.dp)) {
+                        Text("Войти в Moodle снова")
+                    }
+                }
                 else -> {}
             }
         }
@@ -103,7 +129,7 @@ private fun InitialState(onAuthClick: () -> Unit) {
             modifier = Modifier.padding(vertical = 12.dp)
         )
         Button(onClick = onAuthClick, shape = MaterialTheme.shapes.medium) {
-            Text("Войти через WebView")
+            Text("Войти в Moodle")
         }
     }
 }
@@ -112,20 +138,126 @@ private fun InitialState(onAuthClick: () -> Unit) {
 private fun SuccessState(
     courses: List<MoodleCourse>,
     onCourseClick: (MoodleCourse) -> Unit,
-    onDeadlinesClick: () -> Unit
+    onDeadlinesClick: () -> Unit,
+    onAssignmentsClick: () -> Unit,
+    onGradesClick: () -> Unit,
+    onNotificationsClick: () -> Unit
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var onlyInProgress by rememberSaveable { mutableStateOf(false) }
+    val filtered = remember(courses, query, onlyInProgress) {
+        courses.filter { course ->
+            (course.title.contains(query.trim(), ignoreCase = true) ||
+                course.category.contains(query.trim(), ignoreCase = true)) &&
+                (!onlyInProgress || course.progress?.removeSuffix("%")?.toDoubleOrNull()?.let { it < 100 } == true)
+        }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = getNavigationBarHeightDp() + 80.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             DeadlinesEntryCard(onClick = onDeadlinesClick)
         }
-        items(courses, key = { it.id }) { course ->
+        item {
+            QuickActionsRow(
+                onAssignmentsClick = onAssignmentsClick,
+                onGradesClick = onGradesClick,
+                onNotificationsClick = onNotificationsClick
+            )
+        }
+        item(key = "course-search") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Ваши курсы · " + courses.size, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Поиск по названию или категории") },
+                    shape = MaterialTheme.shapes.large
+                )
+                FilterChip(selected = onlyInProgress, onClick = { onlyInProgress = !onlyInProgress },
+                    label = { Text("Есть незавершённые материалы") })
+            }
+        }
+        if (filtered.isEmpty()) {
+            item(key = "empty") {
+                Text(if (courses.isEmpty()) "Вы пока не записаны на курсы" else "Курсы не найдены. Измените поиск или фильтр.",
+                    modifier = Modifier.padding(vertical = 24.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        items(filtered, key = { it.id }) { course ->
             MoodleExpressiveCard(course, onCourseClick)
         }
-        item { Spacer(Modifier.height(getNavigationBarHeightDp() + 80.dp)) }
+    }
+}
+
+/**
+ * Быстрый доступ к новым разделам LMS: задания, сводка оценок, уведомления.
+ */
+@Composable
+private fun QuickActionsRow(
+    onAssignmentsClick: () -> Unit,
+    onGradesClick: () -> Unit,
+    onNotificationsClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        QuickActionCard(
+            label = "Задания",
+            icon = Icons.Rounded.AssignmentLate,
+            onClick = onAssignmentsClick,
+            modifier = Modifier.weight(1f)
+        )
+        QuickActionCard(
+            label = "Оценки",
+            icon = Icons.Rounded.Grade,
+            onClick = onGradesClick,
+            modifier = Modifier.weight(1f)
+        )
+        QuickActionCard(
+            label = "События",
+            icon = Icons.Rounded.Event,
+            onClick = onNotificationsClick,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun QuickActionCard(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -227,6 +359,13 @@ private fun MoodleExpressiveCard(course: MoodleCourse, onCourseClick: (MoodleCou
                     )
                 }
 
+                val completion = course.progress?.removeSuffix("%")?.toFloatOrNull()
+                if (completion != null && completion.isFinite()) {
+                    LinearProgressIndicator(
+                        progress = { completion.coerceIn(0f, 100f) / 100f },
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
@@ -279,69 +418,70 @@ private fun BadgeInfo(
 }
 
 @Composable
-private fun ErrorState(message: String, onRetry: () -> Unit) {
+private fun MoodleApiLogin(viewModel: MoodleViewModel) {
+    var username by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var useToken by rememberSaveable { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    val busy by viewModel.authBusy.collectAsState()
+    val error by viewModel.authError.collectAsState()
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+            .padding(16.dp).navigationBarsPadding(),
+        verticalArrangement = Arrangement.Center
     ) {
-        Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onRetry) { Text("Попробовать снова") }
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun MoodleWebView(onSessionCaptured: (String) -> Unit) {
-    var isCaptured by remember { mutableStateOf(false) }
-
-    AndroidView(
-        factory = { context ->
-            WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
-
-                webViewClient = object : WebViewClient() {
-                    override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                        if (error?.url?.contains("mospolytech.ru") == true) handler?.proceed() else handler?.cancel()
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
+        ) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Image(
+            painter = painterResource(R.drawable.mosplitech_logo_en),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
+        )
+        Spacer(Modifier.height(8.dp))
+        Text("Подключение Moodle", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Войдите в учётную запись Moodle Московского Политеха",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (useToken) {
+            OutlinedTextField(token, { token = it }, label = { Text("Токен Moodle") }, singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                shape = RoundedCornerShape(12.dp),
+                enabled = !busy, modifier = Modifier.fillMaxWidth())
+        } else {
+            OutlinedTextField(username, { username = it }, label = { Text("Логин Moodle") }, singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                enabled = !busy, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(password, { password = it }, label = { Text("Пароль") }, singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        Icon(if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (passwordVisible) "Скрыть пароль" else "Показать пароль")
                     }
-
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        val currentUrl = url ?: ""
-                        if (currentUrl.contains("lms.mospolytech.ru") && !currentUrl.contains("/login/")) {
-                            evaluateJavascript(
-                                "(function() { " +
-                                "  return !!(document.querySelector('a[href*=\"logout.php\"]') || " +
-                                "            document.querySelector('.usermenu') || " +
-                                "            document.querySelector('.userbutton') || " +
-                                "            document.querySelector('#user-menu-toggle-1')); " +
-                                "})()"
-                            ) { result ->
-                                if (result == "true") {
-                                    checkAndCaptureSession()
-                                }
-                            }
-                        }
-                    }
-
-                    private fun checkAndCaptureSession() {
-                        if (isCaptured) return
-                        val cookies = CookieManager.getInstance().getCookie("https://lms.mospolytech.ru")
-                        val session = cookies?.split(";")?.map { it.trim() }
-                            ?.find { it.startsWith("MoodleSession") }?.substringAfter("=")
-
-                        if (!session.isNullOrEmpty() && session != "deleted") {
-                            isCaptured = true
-                            onSessionCaptured(session)
-                        }
-                    }
+                },
+                enabled = !busy, modifier = Modifier.fillMaxWidth())
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(onClick = { viewModel.authenticate(username, password, if (useToken) token else "") },
+            enabled = !busy && (if (useToken) token.isNotBlank() else username.isNotBlank() && password.isNotBlank()),
+            modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
                 }
-                CookieManager.getInstance().removeAllCookies(null)
-                loadUrl("https://lms.mospolytech.ru/login/index.php")
+                Text(if (busy) "Подключаем…" else "Подключить Moodle")
             }
-        },
-        modifier = Modifier.fillMaxSize()
-    )
+        TextButton(onClick = { useToken = !useToken }, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text(if (useToken) "Войти с логином и паролем" else "Войти по токену")
+        }
+        }
+        }
+    }
 }

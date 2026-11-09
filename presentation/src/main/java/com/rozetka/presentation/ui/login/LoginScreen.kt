@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +50,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.autofill.AutofillNode
+import androidx.compose.ui.autofill.AutofillType
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalAutofill
+import androidx.compose.ui.platform.LocalAutofillTree
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -79,13 +90,35 @@ fun LoginScreen(
                     Text(stringResource(R.string.ok_button))
                 }
             }
-        )
+         )
     }
 
     LaunchedEffect(uiState.isLoginSuccess) {
         if (uiState.isLoginSuccess) {
             onLoginSuccess()
         }
+    }
+
+    val autofill = LocalAutofill.current
+
+    val usernameAutofillNode = remember {
+        AutofillNode(
+            autofillTypes = listOf(AutofillType.Username, AutofillType.EmailAddress),
+            onFill = viewModel::onLoginChanged
+        )
+    }
+
+    val passwordAutofillNode = remember {
+        AutofillNode(
+            autofillTypes = listOf(AutofillType.Password),
+            onFill = viewModel::onPasswordChanged
+        )
+    }
+
+    val autofillTree = LocalAutofillTree.current
+    LaunchedEffect(Unit) {
+        autofillTree += usernameAutofillNode
+        autofillTree += passwordAutofillNode
     }
 
     val sheetState = rememberModalBottomSheetState()
@@ -209,9 +242,27 @@ fun LoginScreen(
                             value = uiState.login,
                             shape = RoundedCornerShape(12.dp),
                             onValueChange = viewModel::onLoginChanged,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics {
+                                    contentType = ContentType.Username
+                                }
+                                .onGloballyPositioned { usernameAutofillNode.boundingBox = it.boundsInWindow() }
+                                .onFocusChanged { focusState ->
+                                    autofill?.run {
+                                        if (focusState.isFocused) {
+                                            requestAutofillForNode(usernameAutofillNode)
+                                        } else {
+                                            cancelAutofillForNode(usernameAutofillNode)
+                                        }
+                                    }
+                                },
                             label = { Text(stringResource(R.string.login_label)) },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Text,
+                                autoCorrectEnabled = false
+                            ),
                             isError = uiState.error != null
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -220,11 +271,28 @@ fun LoginScreen(
                             value = uiState.password,
                             onValueChange = viewModel::onPasswordChanged,
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics {
+                                    contentType = ContentType.Password
+                                }
+                                .onGloballyPositioned { passwordAutofillNode.boundingBox = it.boundsInWindow() }
+                                .onFocusChanged { focusState ->
+                                    autofill?.run {
+                                        if (focusState.isFocused) {
+                                            requestAutofillForNode(passwordAutofillNode)
+                                        } else {
+                                            cancelAutofillForNode(passwordAutofillNode)
+                                        }
+                                    }
+                                },
                             label = { Text(stringResource(R.string.password_label)) },
                             singleLine = true,
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false
+                            ),
                             trailingIcon = {
                                 val image =
                                     if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.rozetka.domain.repository.ProjectActivityRepository
 import com.rozetka.model.ProjectSheetItem
 import com.rozetka.presentation.R
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,7 +57,7 @@ class AllProjectsViewModel(
                 _uiState.value = AllProjectsUiState.Error(
                     application.getString(
                         R.string.error_load_prefix,
-                        e.message ?: application.getString(R.string.error_unknown)
+                        e.toUserMessage()
                     )
                 )
             }

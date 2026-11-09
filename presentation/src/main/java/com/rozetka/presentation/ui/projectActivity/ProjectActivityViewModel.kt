@@ -8,6 +8,7 @@ import com.rozetka.domain.util.StringObject
 import com.rozetka.model.PDModel
 import com.rozetka.model.ProjectSheetItem
 import com.rozetka.presentation.R
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,7 +74,7 @@ class ProjectActivityViewModel(
                 _uiState.value = ProjectActivityUiState.Error(
                     application.getString(
                         R.string.error_load_prefix,
-                        e.message ?: application.getString(R.string.error_unknown)
+                        e.toUserMessage()
                     )
                 )
             }
@@ -94,7 +95,7 @@ class ProjectActivityViewModel(
                 } catch (e: Exception) {
                     _uiState.value = currentState.copy(
                         isLoadingSchedule = false,
-                        scheduleError = e.message ?: application.getString(R.string.error_unknown)
+                        scheduleError = e.toUserMessage()
                     )
                 }
             }

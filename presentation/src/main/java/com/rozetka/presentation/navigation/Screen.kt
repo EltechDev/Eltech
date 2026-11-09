@@ -214,7 +214,7 @@ sealed class Screen(
     data object CreateApplicationScreen : Screen(
         route = "applications/{applicationId}",
         titleResId = R.string.services,
-        isFullScreen = false,
+        isFullScreen = true,
         icon = R.drawable.services_outline_24,
         parentRoute = Service.route
     )
@@ -273,6 +273,54 @@ sealed class Screen(
         icon = R.drawable.moodle_595b40b75ba036ed117d67bb,
         isFullScreen = false,
         parentRoute = MoodleDetail.route
+    )
+
+    data object MoodleAssignments : Screen(
+        route = "moodle_assignments",
+        titleResId = R.string.services,
+        icon = R.drawable.moodle_595b40b75ba036ed117d67bb,
+        isFullScreen = false,
+        parentRoute = Moodle.route
+    )
+
+    data object MoodleAssignmentDetail : Screen(
+        route = "moodle_assignment/{assignUrl}/{assignTitle}",
+        titleResId = R.string.services,
+        icon = R.drawable.moodle_595b40b75ba036ed117d67bb,
+        isFullScreen = false,
+        parentRoute = MoodleAssignments.route
+    )
+
+    data object MoodleGradesOverview : Screen(
+        route = "moodle_grades_overview",
+        titleResId = R.string.services,
+        icon = R.drawable.moodle_595b40b75ba036ed117d67bb,
+        isFullScreen = false,
+        parentRoute = Moodle.route
+    )
+
+    data object MoodleNotifications : Screen(
+        route = "moodle_notifications",
+        titleResId = R.string.services,
+        icon = R.drawable.moodle_595b40b75ba036ed117d67bb,
+        isFullScreen = false,
+        parentRoute = Moodle.route
+    )
+
+    data object MoodleForum : Screen(
+        route = "moodle_forum/{forumId}/{forumName}",
+        titleResId = R.string.services,
+        icon = R.drawable.moodle_595b40b75ba036ed117d67bb,
+        isFullScreen = false,
+        parentRoute = MoodleDetail.route
+    )
+
+    data object MoodleDiscussion : Screen(
+        route = "moodle_discussion/{discussionId}/{discussionTitle}",
+        titleResId = R.string.services,
+        icon = R.drawable.moodle_595b40b75ba036ed117d67bb,
+        isFullScreen = false,
+        parentRoute = MoodleForum.route
     )
 
     data object Settings : Screen(
@@ -347,6 +395,12 @@ val allScreens = listOf(
     Screen.Quiz,
     Screen.ActiveQuiz,
     Screen.MoodleModuleNative,
+    Screen.MoodleAssignments,
+    Screen.MoodleAssignmentDetail,
+    Screen.MoodleGradesOverview,
+    Screen.MoodleNotifications,
+    Screen.MoodleForum,
+    Screen.MoodleDiscussion,
     Screen.AddAccount
 )
 

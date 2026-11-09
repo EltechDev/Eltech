@@ -16,6 +16,8 @@ import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.BackEventCompat
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -77,6 +79,8 @@ import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Precision
 import coil.size.Size
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -87,7 +91,7 @@ import kotlin.math.absoluteValue
 import kotlin.math.sign
 
 // --- MODELS ---
-enum class GalleryFilter { All, Photos, Videos }
+enum class GalleryFilter { All, Photos }
 
 sealed class BucketFilter(val key: String) {
     data object All : BucketFilter("all")
@@ -158,9 +162,7 @@ fun GalleryScreen(
         }
         isLoading = true
         val loaded = withContext(Dispatchers.IO) {
-            val images = queryImages(context)
-            val videos = queryVideos(context)
-            (images + videos).sortedByDescending { it.dateAdded }
+            queryImages(context).sortedByDescending { it.dateAdded }
         }
         Log.d("GalleryDebug", "Найдено файлов: ${loaded.size}")
         mediaList.clear()
@@ -179,7 +181,6 @@ fun GalleryScreen(
         val byType = when (filter) {
             GalleryFilter.All -> true
             GalleryFilter.Photos -> !item.isVideo
-            GalleryFilter.Videos -> item.isVideo
         }
         val byBucket = if (filter == GalleryFilter.Photos) {
             when (val b = bucketFilter) {
@@ -303,7 +304,7 @@ fun GalleryScreen(
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        listOf(GalleryFilter.All to "Все", GalleryFilter.Photos to "Фото", GalleryFilter.Videos to "Видео").forEach { (f, label) ->
+                        listOf(GalleryFilter.All to "Все", GalleryFilter.Photos to "Фото").forEach { (f, label) ->
                             val selected = filter == f
                             Box(
                                 Modifier
@@ -453,62 +454,6 @@ private fun queryImages(context: Context): List<GalleryMediaItem> {
     }
     return result
 }
-
-private fun queryVideos(context: Context): List<GalleryMediaItem> {
-    val result = mutableListOf<GalleryMediaItem>()
-    val projection = mutableListOf(
-        MediaStore.Video.Media._ID,
-        MediaStore.Video.Media.DATE_ADDED,
-    ).apply {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            add(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
-            add(MediaStore.Video.Media.RELATIVE_PATH)
-        } else {
-            add("bucket_display_name")
-        }
-    }.toTypedArray()
-
-    try {
-        context.contentResolver.query(
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-            projection,
-            null,
-            null,
-            "${MediaStore.Video.Media.DATE_ADDED} DESC"
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
-            val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
-            val bucketCol = cursor.getColumnIndex("bucket_display_name")
-            val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
-            } else -1
-
-            while (cursor.moveToNext()) {
-                val bucket = if (bucketCol != -1) cursor.getString(bucketCol) ?: "" else ""
-                val relative = if (relCol != -1) cursor.getString(relCol) ?: "" else ""
-                val id = cursor.getLong(idCol)
-                val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
-                val date = cursor.getLong(dateCol)
-
-                result.add(
-                    GalleryMediaItem(
-                        uri = uri,
-                        dateAdded = date,
-                        isVideo = true,
-                        bucketName = bucket,
-                        relativePath = relative,
-                        isCamera = bucket.lowercase().contains("camera") || relative.lowercase().contains("dcim"),
-                        isScreenshot = bucket.lowercase().contains("screenshot") || relative.lowercase().contains("screenshot")
-                    )
-                )
-            }
-        }
-    } catch (e: Exception) {
-        Log.e("GalleryDebug", "Error querying videos", e)
-    }
-    return result
-}
-
 
 // ============================================================================
 // MEDIA VIEWER & GESTURES
@@ -814,19 +759,43 @@ fun MediaViewer(
         }
     }
 
-    BackHandler {
-        if (showSettingsMenu) showSettingsMenu = false
-        else onDismiss()
+    // Предиктивный жест назад — официальный подход: SeekableTransitionState.
+    // Жест «ищет» переход (seekTo) один в один с пальцем, а отпускание либо доигрывает его
+    // (animateTo), либо откатывает — анимация берётся из спеки перехода, а не из ручного tween.
+    val dismissed = remember { SeekableTransitionState(false) }
+    val backTransition = rememberTransition(dismissed, label = "mediaViewerBack")
+    val backShift by backTransition.animateFloat(
+        transitionSpec = { tween(durationMillis = 220, easing = LinearEasing) },
+        label = "mediaViewerBackShift",
+    ) { closed -> if (closed) 1f else 0f }
+
+    var backDirection by remember { mutableFloatStateOf(1f) }
+    PredictiveBackHandler(enabled = !showSettingsMenu) { events ->
+        try {
+            events.collect { event ->
+                backDirection = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                dismissed.seekTo(targetState = true, fraction = event.progress.coerceIn(0f, 1f))
+            }
+            dismissed.animateTo(true)
+            onDismiss()
+        } catch (cancelled: CancellationException) {
+            // Finish the rollback before accepting another gesture.
+            withContext(NonCancellable) { dismissed.animateTo(false) }
+            throw cancelled
+        }
     }
+    BackHandler(enabled = showSettingsMenu) { showSettingsMenu = false }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = rootState.backgroundAlpha.value))
             .graphicsLayer {
+                translationX = backDirection * backShift * size.width
                 translationY = rootState.offsetY.value
-                scaleX = rootState.scale.value
-                scaleY = rootState.scale.value
+                val backScale = rootState.scale.value * (1f - 0.05f * backShift)
+                scaleX = backScale
+                scaleY = backScale
             }
     ) {
         HorizontalPager(
@@ -1361,3 +1330,4 @@ fun ZoomableImage(
         }
     }
 }
+

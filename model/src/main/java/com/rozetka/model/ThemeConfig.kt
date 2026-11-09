@@ -1,8 +1,8 @@
 package com.rozetka.model
 
 enum class ColorConfig {
-    DEFAULT,  // Динамические цвета (Monet от обоев)
-    STANDARD, // Стандартная системная гамма (Material 3 Baseline)
+    DEFAULT,
+    STANDARD,
     GREEN,
     BLUE,
     PURPLE,
@@ -12,5 +12,11 @@ enum class ColorConfig {
 enum class ThemeConfig {
     SYSTEM,
     LIGHT,
-    DARK
+    DARK;
+
+    fun isDark(systemIsDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemIsDark
+        LIGHT -> false
+        DARK -> true
+    }
 }

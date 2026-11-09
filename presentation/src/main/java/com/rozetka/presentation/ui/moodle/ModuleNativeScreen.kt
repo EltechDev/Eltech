@@ -32,6 +32,7 @@ import coil.compose.AsyncImage
 import com.rozetka.model.AttachmentItem
 import com.rozetka.model.ModuleContentNative
 import com.rozetka.presentation.ui.pay.LoadingState
+import com.rozetka.presentation.util.ExpressiveErrorState
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,18 +68,10 @@ fun ModuleNativeScreen(
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
             when (val state = uiState) {
                 is ModuleNativeUiState.Loading -> LoadingState()
-                is ModuleNativeUiState.Error -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(state.message, color = MaterialTheme.colorScheme.error)
-                        Button(onClick = { viewModel.loadModuleContent(url) }, modifier = Modifier.padding(top = 16.dp)) {
-                            Text("Повторить")
-                        }
-                    }
-                }
+                is ModuleNativeUiState.Error -> ExpressiveErrorState(
+                    message = state.message,
+                    onUpdate = { viewModel.loadModuleContent(url) },
+                )
                 is ModuleNativeUiState.Success -> {
                     val data = state.data
                     LazyColumn(
@@ -188,7 +181,6 @@ private fun AttachmentCard(
 private fun startDownload(context: Context, url: String, fileName: String, moodleSession: String) {
     try {
         val request = DownloadManager.Request(Uri.parse(url)).apply {
-            addRequestHeader("Cookie", "MoodleSession=$moodleSession")
             setTitle(fileName)
             setDescription("Загрузка документа Moodle...")
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)

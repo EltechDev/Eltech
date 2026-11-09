@@ -1,10 +1,13 @@
 package com.rozetka.epolitech.weights
 
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
@@ -20,6 +23,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
@@ -42,25 +46,21 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.rozetka.epolitech.R
-import com.rozetka.epolitech.StartScheduleAction
+import com.rozetka.epolitech.scheduleWidgetIntent
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-
 class TodayScheduleWidget : GlanceAppWidget() {
-
 
     override val sizeMode = SizeMode.Exact
 
     companion object {
         val scheduleStateKey = stringPreferencesKey("schedule_state_key_v2")
         private const val TAG = "TodayScheduleWidget"
-
     }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-
         requestDataUpdate(context)
 
         provideContent {
@@ -87,12 +87,14 @@ class TodayScheduleWidget : GlanceAppWidget() {
     private fun WidgetContent(state: ScheduleWidgetState) {
         val size = LocalSize.current
         val context = LocalContext.current
+
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(GlanceTheme.colors.widgetBackground)
                 .cornerRadius(16.dp)
-                .padding(0.dp).clickable(actionRunCallback<StartScheduleAction>())
+                .padding(0.dp)
+                .clickable(actionStartActivity(scheduleWidgetIntent(context)))
         ) {
             val title = context.getString(R.string.widget_title_schedule)
 
@@ -114,7 +116,6 @@ class TodayScheduleWidget : GlanceAppWidget() {
                 }
 
                 is ScheduleWidgetState.Success -> {
-
                     WidgetHeader(title = title, date = LocalDate.parse(state.dateString))
                     if (state.data.isEmpty()) {
                         Box(
@@ -131,7 +132,10 @@ class TodayScheduleWidget : GlanceAppWidget() {
                         }
                     } else {
                         LazyColumn(
-                            modifier = GlanceModifier.fillMaxSize().padding(start = 8.dp, end = 8.dp,).cornerRadius(16.dp)
+                            modifier = GlanceModifier
+                                .fillMaxSize()
+                                .padding(start = 8.dp, end = 8.dp)
+                                .cornerRadius(16.dp)
                         ) {
                             items(
                                 state.data,
@@ -144,7 +148,6 @@ class TodayScheduleWidget : GlanceAppWidget() {
                                         dateString = state.dateString
                                     )
                                 } else {
-
                                     NewLessonCardGlance(
                                         lessonInfo = item,
                                         dateString = state.dateString
@@ -154,8 +157,7 @@ class TodayScheduleWidget : GlanceAppWidget() {
                             item {
                                 Box(
                                     modifier = GlanceModifier.size(4.dp),
-                                ) {
-                                }
+                                ) {}
                             }
                         }
                     }
@@ -184,7 +186,9 @@ fun WidgetHeader(title: String, date: LocalDate?) {
     val context = LocalContext.current
 
     Row(
-        modifier = GlanceModifier.fillMaxWidth().clickable(actionRunCallback<StartScheduleAction>())
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .clickable(actionStartActivity(scheduleWidgetIntent(context)))
             .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -224,8 +228,6 @@ class UpdateAction : ActionCallback {
         requestDataUpdate(context)
     }
 }
-
-
 
 fun requestDataUpdate(context: Context) {
     val workManager = WorkManager.getInstance(context)

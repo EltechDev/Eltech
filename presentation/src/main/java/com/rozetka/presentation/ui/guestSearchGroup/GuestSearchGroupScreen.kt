@@ -111,10 +111,11 @@ fun GuestSearchGroupScreen(
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(vertical = 8.dp)
                         )
+                        val context = androidx.compose.ui.platform.LocalContext.current
                         GuestGroupList(
                             groups = state.groups,
                             onGroupClick = { groupName ->
-                                viewModel.onGroupSelected(groupName)
+                                viewModel.onGroupSelected(context, groupName)
                                 navController.navigate(Screen.ScheduleLink.route + "/$groupName") {
                                 }
                             }

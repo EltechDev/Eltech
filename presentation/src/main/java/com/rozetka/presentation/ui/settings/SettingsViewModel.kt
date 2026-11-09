@@ -10,14 +10,19 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rozetka.data.SecureStorage
+import com.rozetka.domain.repository.AppRepository
+import com.rozetka.domain.repository.UsersRepository
 import com.rozetka.domain.util.StringObject
 import com.rozetka.localdata.SettingsData
 import com.rozetka.presentation.R
 import com.rozetka.presentation.util.ThemeObject.ColorThemeState
+import com.rozetka.presentation.util.ThemeObject.DarkThemeState
+import com.rozetka.presentation.util.ThemeObject.DynamicColorState
 import com.rozetka.presentation.util.ThemeObject.NavBarType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import ru.rustore.sdk.appupdate.listener.InstallStateUpdateListener
 import ru.rustore.sdk.appupdate.manager.RuStoreAppUpdateManager
@@ -27,34 +32,39 @@ import ru.rustore.sdk.appupdate.model.AppUpdateOptions
 import ru.rustore.sdk.appupdate.model.AppUpdateType
 import ru.rustore.sdk.appupdate.model.InstallStatus
 import ru.rustore.sdk.appupdate.model.UpdateAvailability
+import com.rozetka.model.User
 import com.rozetka.model.UserAccount
 
-class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+class SettingsViewModel(
+    application: Application,
+    private val usersRepository: UsersRepository,
+    private val appRepository: AppRepository
+) : AndroidViewModel(application) {
 
     private val secureStorage = SecureStorage(application)
     private val _accounts = MutableStateFlow<List<UserAccount>>(secureStorage.getUserAccounts())
     val accounts: StateFlow<List<UserAccount>> = _accounts.asStateFlow()
 
-    fun switchAccount(account: UserAccount, onComplete: () -> Unit) {
+    fun switchAccount(account: UserAccount, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             val currentAccounts = secureStorage.getUserAccounts()
-            
-            // Update active status in the list
+
             val updatedAccounts = currentAccounts.map {
-                it.copy(isActive = it.login == account.login)
+                it.copy(isActive = it.token == account.token && it.token.isNotEmpty())
             }
             secureStorage.saveUserAccounts(updatedAccounts)
             _accounts.value = updatedAccounts
 
-            // Set as active credentials
-            secureStorage.saveLogin(account.login)
-            secureStorage.savePassword(account.password)
+            val primary = currentAccounts.firstOrNull { it.login.isNotEmpty() }
+            val login = account.login.ifEmpty { primary?.login.orEmpty() }
+            val password = account.password.ifEmpty { primary?.password.orEmpty() }
+            secureStorage.saveLogin(login)
+            secureStorage.savePassword(password)
             secureStorage.saveToken(account.token)
             secureStorage.saveName(account.name)
             secureStorage.saveGroupName(account.group)
             secureStorage.saveProfilePhoto(account.avatar)
-            
-            // Critical: Reset global StringObject to prevent residual data
+
             StringObject.ApiToken = account.token
             StringObject.groupName = account.group
             StringObject.Name = account.name.substringBefore(" ")
@@ -63,15 +73,84 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             StringObject.isGuest = false
 
             onComplete()
+
+            refreshActiveAccountData(account)
         }
+    }
+
+    private suspend fun refreshActiveAccountData(account: UserAccount) {
+        val token = account.token
+        if (token.isEmpty()) return
+        try {
+            usersRepository.getUserProfileOnlyNetwork(token).firstOrNull()
+                ?.onSuccess { user ->
+                    StringObject.userId = user.id
+                    StringObject.Name = user.name
+                    StringObject.SurName = user.surname
+                    StringObject.avatar = user.avatar
+                    StringObject.groupName = user.group
+
+                    secureStorage.saveName("${user.name} ${user.surname}")
+                    secureStorage.saveGroupName(user.group)
+                    secureStorage.saveProfilePhoto(user.avatar)
+
+                    val accounts = secureStorage.getUserAccounts().toMutableList()
+                    val index = accounts.indexOfFirst { it.token == token }
+                    if (index != -1) {
+                        accounts[index] = accounts[index].copy(
+                            name = "${user.name} ${user.surname}",
+                            group = user.group,
+                            avatar = user.avatar,
+                            userId = user.id
+                        )
+                        secureStorage.saveUserAccounts(accounts)
+                        _accounts.value = accounts
+                    }
+
+                    syncLinkedAccounts(user)
+                }
+            appRepository.getStudentDataOnlyNetwork(token).firstOrNull()
+                ?.onSuccess { data ->
+                    StringObject.guid = data.guidPerson
+                }
+        } catch (e: Exception) {
+            Log.w("SettingsViewModel", "Не удалось обновить данные аккаунта", e)
+        }
+    }
+
+    private fun syncLinkedAccounts(user: User) {
+        val accounts = secureStorage.getUserAccounts().toMutableList()
+        val hadLinked = accounts.any { it.login.isEmpty() }
+        val linked = user.accounts.filter { it.token.isNotEmpty() }
+        if (!hadLinked && linked.isEmpty()) return
+
+        accounts.removeAll { it.login.isEmpty() }
+        linked.forEach { entry ->
+            accounts.add(
+                UserAccount(
+                    login = "",
+                    password = "",
+                    token = entry.token,
+                    name = entry.fio,
+                    group = entry.group,
+                    avatar = "",
+                    isActive = StringObject.ApiToken == entry.token,
+                    degreeLevel = entry.degreeLevel,
+                    status = entry.status,
+                    userStatus = entry.userStatus
+                )
+            )
+        }
+        secureStorage.saveUserAccounts(accounts)
+        _accounts.value = accounts
     }
 
     fun removeAccount(account: UserAccount) {
         viewModelScope.launch {
-            val updatedAccounts = _accounts.value.filter { it.login != account.login }
+            val updatedAccounts = _accounts.value.filter { it.token != account.token }
             secureStorage.saveUserAccounts(updatedAccounts)
             _accounts.value = updatedAccounts
-            
+
             if (account.isActive && updatedAccounts.isNotEmpty()) {
                 switchAccount(updatedAccounts.first()) {}
             } else if (updatedAccounts.isEmpty()) {
@@ -106,8 +185,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             } else {
                 // 3. Last account logout - clean everything and go to login
                 secureStorage.clearCredentials()
+                secureStorage.saveUserAccounts(emptyList())
+                _accounts.value = emptyList()
                 secureStorage.saveToken("")
                 secureStorage.saveGroupName("")
+                secureStorage.saveProfilePhoto("")
 
                 StringObject.isGuest = true
                 StringObject.ApiToken = ""
@@ -116,6 +198,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 StringObject.Name = ""
                 StringObject.SurName = ""
                 StringObject.guid = ""
+                StringObject.avatar = ""
 
                 onComplete(false) // Navigate to login
             }
@@ -171,33 +254,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         
         val intent = Intent()
         intent.setClassName(context.packageName, "com.rozetka.epolitech.services.LessonNotificationService")
-        if (state) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
-        } else {
-            context.stopService(intent)
-        }
+        if (!state) context.stopService(intent)
     }
 
     fun saveChatNotificationState(state: Boolean) {
         secureStorage.saveChatNotificationState(state)
         _chatNotificationState.value = state
-        
-        val intent = Intent()
-        intent.setClassName(context.packageName, "com.rozetka.epolitech.services.MessageNotificationService")
-        if (state) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
-        } else {
-            context.stopService(intent)
-        }
+        context.sendBroadcast(Intent("com.rozetka.epolitech.NOTIFICATION_SETTINGS_CHANGED").setPackage(context.packageName))
     }
+
+    private var pendingChatPermission = false
+    fun requestNotificationPermission(forChat: Boolean) { pendingChatPermission = forChat }
 
     fun onNotificationPermissionResult(isGranted: Boolean) {
         if (isGranted) {
@@ -282,14 +349,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
     fun setMonetState(monetState: Boolean) {
         viewModelScope.launch {
+            DynamicColorState.value = monetState
             settingsData.saveMonetState(monetState, context)
         }
     }
 
-    fun setThemeState(themeState: Int) {
+    fun setThemeMode(darkState: Int) {
         viewModelScope.launch {
-            ColorThemeState.value = themeState
-            settingsData.saveThemeState(themeState, context)
+            DarkThemeState.value = darkState
+            settingsData.saveThemeState(darkState, context)
+        }
+    }
+
+    fun setColorThemeState(colorIndex: Int) {
+        viewModelScope.launch {
+            ColorThemeState.value = colorIndex
+            settingsData.saveMonetStaticColor(colorIndex)
         }
     }
 }

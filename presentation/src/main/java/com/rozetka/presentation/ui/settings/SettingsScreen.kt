@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,12 +35,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +47,8 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
@@ -60,6 +62,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,10 +91,12 @@ import com.rozetka.presentation.colors.PinkColor
 import com.rozetka.presentation.colors.PixelColor
 import com.rozetka.presentation.navigation.Screen
 import com.rozetka.presentation.new.CalendarOutline28
+import com.rozetka.presentation.ui.settings.components.AppIconComponent
 import com.rozetka.presentation.ui.settings.components.MonetItem
 import com.rozetka.presentation.ui.settings.components.StaticColorItem
 import com.rozetka.presentation.ui.settings.components.ThemeComponent
 import com.rozetka.presentation.util.ThemeObject.DynamicColorState
+import com.rozetka.presentation.util.ThemeObject.NavBarType
 import com.rozetka.presentation.util.generateColorFromHash
 import org.koin.androidx.compose.koinViewModel
 
@@ -116,6 +125,7 @@ fun AccountItem(
             AsyncImage(
                 model = account.avatar,
                 contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(48.dp)
                     .clip(avatarShape)
@@ -141,14 +151,18 @@ fun AccountItem(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = account.name.ifEmpty { account.login },
+                text = account.name.ifEmpty { account.login.ifEmpty { stringResource(R.string.settings_study_account) } },
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (account.isActive) FontWeight.ExtraBold else FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            if (account.group.isNotEmpty()) {
+            val subtitle = listOfNotNull(
+                account.group.takeIf { it.isNotEmpty() },
+                account.degreeLevel.takeIf { it.isNotEmpty() }
+            ).joinToString(" · ")
+            if (subtitle.isNotEmpty()) {
                 Text(
-                    text = account.group,
+                    text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -233,7 +247,7 @@ fun SettingsScreen(
                     containerColor = MaterialTheme.colorScheme.surface,
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
                     navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
             )
         },
@@ -243,195 +257,63 @@ fun SettingsScreen(
             modifier = Modifier
                 .padding(top = paddingValues.calculateTopPadding())
                 .fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = paddingValues.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            item { SettingsSectionTitle(stringResource(R.string.settings_accounts)) }
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 24.dp),
-                    shape = RoundedCornerShape(32.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(top = 32.dp, bottom = 16.dp, start = 16.dp, end = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(100.dp)
-                                .clip(RoundedCornerShape(32.dp))
-                                .background(
-                                    if (StringObject.avatar.isNotEmpty())
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    else
-                                        generateColorFromHash(StringObject.Name).copy(alpha = 0.2f)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (StringObject.avatar.isNotEmpty()) {
-                                AsyncImage(
-                                    model = StringObject.avatar,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(32.dp))
-                                )
-                            } else {
-                                Text(
-                                    text = StringObject.Name.take(1).uppercase(),
-                                    style = MaterialTheme.typography.displayMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = generateColorFromHash(StringObject.Name)
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(20.dp))
-
-                        Text(
-                            text = "${StringObject.SurName} ${StringObject.Name}",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = StringObject.groupName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-
-                        Spacer(Modifier.height(32.dp))
-
-                        if (accounts.size > 1 || true) {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(vertical = 12.dp)
-                                ) {
-                                    Text(
-                                        text = "Аккаунты",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-
-                                    accounts.forEach { account ->
-                                        AccountItem(
-                                            account = account,
-                                            onSwitch = {
-                                                settingsViewModel.switchAccount(account) {}
-                                            },
-                                            onRemove = { settingsViewModel.removeAccount(account) }
-                                        )
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .clickable {
-                                                navController.navigate(Screen.AddAccount.route)
-                                            }
-                                            .padding(horizontal = 24.dp, vertical = 16.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.secondaryContainer),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Add,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                        }
-                                        Spacer(Modifier.width(16.dp))
-                                        Text(
-                                            text = "Добавить аккаунт",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
+                CompactAccountCard(
+                    accounts = accounts,
+                    onSwitch = { account, onComplete -> settingsViewModel.switchAccount(account, onComplete) },
+                    onRemove = { settingsViewModel.removeAccount(it) },
+                    onAdd = { navController.navigate(Screen.AddAccount.route) },
+                    onLogout = {
+                        settingsViewModel.logout { isSwitched ->
+                            if (!isSwitched) {
+                                navController.navigate(Screen.Login.route) {
+                                    popUpTo(0) { inclusive = true }
                                 }
                             }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-
-                        Button(
-                            onClick = {
-                                settingsViewModel.logout { isSwitched ->
-                                    if (!isSwitched) {
-                                        navController.navigate(Screen.Login.route) {
-                                            popUpTo(0) { inclusive = true }
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        ) {
-                            Text(
-                                text = stringResource(R.string.Exit),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
-                }
+                )
             }
 
             item {
+                Spacer(Modifier.height(12.dp))
+                com.rozetka.presentation.ui.settings.components.MoodleAccountComponent()
+            }
+
+            item { SettingsSectionTitle(stringResource(R.string.settings_appearance)) }
+
+            item {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = RoundedCornerShape(
-                        topStart = 28.dp,
-                        topEnd = 28.dp,
-                        bottomStart = 8.dp,
-                        bottomEnd = 8.dp
+                        topStart = 24.dp,
+                        topEnd = 24.dp,
+                        bottomStart = 4.dp,
+                        bottomEnd = 4.dp
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ThemeComponent(
-                        { settingsViewModel.setThemeState(0) },
-                        { settingsViewModel.setThemeState(1) },
-                        { settingsViewModel.setThemeState(2) }
+                        { settingsViewModel.setThemeMode(0) },
+                        { settingsViewModel.setThemeMode(1) },
+                        { settingsViewModel.setThemeMode(2) }
                     )
                 }
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 item {
-                    val targetWidth = if (!DynamicColorState.value) 8.dp else 28.dp
-                    val animatedWidth by animateDpAsState(
-                        targetValue = targetWidth,
-                        animationSpec = tween(durationMillis = 250)
-                    )
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                         shape = RoundedCornerShape(
-                            bottomStart = animatedWidth,
-                            bottomEnd = animatedWidth,
-                            topStart = 8.dp,
-                            topEnd = 8.dp
+                            bottomStart = 4.dp,
+                            bottomEnd = 4.dp,
+                            topStart = 4.dp,
+                            topEnd = 4.dp
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -482,15 +364,7 @@ fun SettingsScreen(
                         easing = LinearEasing
                     )
                 )
-                val targetRounded = if (!DynamicColorState.value) 8.dp else 28.dp
-                val animatedRounded by animateDpAsState(
-                    targetValue = targetRounded,
-                    animationSpec = tween(
-                        durationMillis = 250,
-                        delayMillis = 500,
-                        easing = LinearEasing
-                    )
-                )
+
 
                 val targetAlpha = if (!DynamicColorState.value) 1f else 0f
                 val animatedAlpha by animateFloatAsState(
@@ -503,12 +377,12 @@ fun SettingsScreen(
                 )
 
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = RoundedCornerShape(
-                        bottomStart = 28.dp,
-                        bottomEnd = 28.dp,
-                        topStart = animatedRounded,
-                        topEnd = animatedRounded
+                        bottomStart = 4.dp,
+                        bottomEnd = 4.dp,
+                        topStart = 4.dp,
+                        topEnd = 4.dp
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -551,7 +425,7 @@ fun SettingsScreen(
                             itemsIndexed(themeConfigs) { index, theme ->
                                 StaticColorItem(
                                     modifier = Modifier.size(82.dp),
-                                    onClick = { settingsViewModel.setThemeState(index) },
+                                    onClick = { settingsViewModel.setColorThemeState(index) },
                                     position = index,
                                     colorOne = theme.colorOne,
                                     colorTwo = theme.colorTwo,
@@ -564,14 +438,34 @@ fun SettingsScreen(
             }
 
             item {
+                AppIconComponent()
+            }
+
+            item {
+                val isNavBarEnabled = NavBarType.value
+                ModernSettingsItemSwitch(
+                    icon = ImageVector.vectorResource(R.drawable.outline_bottom_navigation_24),
+                    iconBackgroundColor = generateColorFromHash("navigation_bar"),
+                    title = stringResource(R.string.settings_navigation),
+                    subtitle = if (isNavBarEnabled) stringResource(R.string.settings_navigation_experimental) else stringResource(R.string.settings_navigation_traditional),
+                    position = ItemPosition.BOTTOM,
+                    checked = isNavBarEnabled,
+                    onCheckedChange = { newState ->
+                        settingsViewModel.setNavBar(newState)
+                    }
+                )
+            }
+
+            item { SettingsSectionTitle(stringResource(R.string.settings_schedule)) }
+
+            item {
                 var isEnabled by remember { mutableStateOf(settingsViewModel.getScheduleState()) }
-                Spacer(Modifier.size(26.dp))
                 ModernSettingsItemSwitch(
                     icon = CalendarOutline28,
                     iconBackgroundColor = generateColorFromHash(stringResource(R.string.schedule_view_type)),
                     title = stringResource(R.string.schedule_view_type),
                     subtitle = if (isEnabled) stringResource(R.string.week_view) else stringResource(R.string.day_view),
-                    position = ItemPosition.TOP,
+                    position = ItemPosition.STANDALONE,
                     checked = isEnabled,
                     onCheckedChange = { newState ->
                         isEnabled = newState
@@ -579,6 +473,8 @@ fun SettingsScreen(
                     }
                 )
             }
+
+            item { SettingsSectionTitle(stringResource(R.string.settings_notifications)) }
 
             item {
                 val isScheduleEnabled by settingsViewModel.notificationState.collectAsState()
@@ -589,7 +485,7 @@ fun SettingsScreen(
                         iconBackgroundColor = generateColorFromHash(stringResource(R.string.live_notification_title)),
                         title = stringResource(R.string.live_notification_title),
                         subtitle = stringResource(R.string.live_notification_subtitle),
-                        position = ItemPosition.MIDDLE,
+                        position = ItemPosition.TOP,
                         checked = isScheduleEnabled,
                         onCheckedChange = { newState ->
                             if (newState) {
@@ -602,7 +498,8 @@ fun SettingsScreen(
                                             settingsViewModel.saveScheduleNotificationState(true)
                                         }
                                         else -> {
-                                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            settingsViewModel.requestNotificationPermission(forChat = false)
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         }
                                     }
                                 } else {
@@ -624,7 +521,7 @@ fun SettingsScreen(
                     iconBackgroundColor = generateColorFromHash(stringResource(R.string.chat_notification_title)),
                     title = stringResource(R.string.chat_notification_title),
                     subtitle = stringResource(R.string.chat_notification_subtitle),
-                    position = ItemPosition.MIDDLE,
+                    position = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ItemPosition.BOTTOM else ItemPosition.STANDALONE,
                     checked = isChatEnabled,
                     onCheckedChange = { newState ->
                         if (newState) {
@@ -637,6 +534,7 @@ fun SettingsScreen(
                                         settingsViewModel.saveChatNotificationState(true)
                                     }
                                     else -> {
+                                        settingsViewModel.requestNotificationPermission(forChat = true)
                                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     }
                                 }
@@ -650,25 +548,9 @@ fun SettingsScreen(
                 )
             }
 
-            item {
-                var isEnabled by remember { mutableStateOf(settingsViewModel.getNavBar()) }
-                ModernSettingsItemSwitch(
-                    icon = ImageVector.vectorResource(R.drawable.outline_bottom_navigation_24),
-                    iconBackgroundColor = generateColorFromHash("Панель навигации"),
-                    title = "Панель навигации",
-                    subtitle = if (isEnabled) "Экспериментальная" else "Традиционная",
-                    position = ItemPosition.BOTTOM,
-                    checked = isEnabled,
-                    onCheckedChange = { newState ->
-                        isEnabled = newState
-                        settingsViewModel.setNavBar(newState)
-                    }
-                )
-                Spacer(Modifier.size(26.dp))
-            }
+            item { SettingsSectionTitle(stringResource(R.string.about_app)) }
 
             item {
-                Spacer(Modifier.size(2.dp))
                 ModernSettingsItem(
                     icon = Icons.Outlined.Info,
                     iconBackgroundColor = generateColorFromHash(stringResource(R.string.about_app)),
@@ -696,6 +578,109 @@ fun SettingsScreen(
 
             item {
                 Spacer(Modifier.size(paddingValues.calculateBottomPadding()))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 10.dp)
+    )
+}
+
+@Composable
+private fun CompactAccountCard(
+    accounts: List<UserAccount>,
+    onSwitch: (UserAccount, () -> Unit) -> Unit,
+    onRemove: (UserAccount) -> Unit,
+    onAdd: () -> Unit,
+    onLogout: () -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val active = accounts.firstOrNull { it.isActive }
+    val name = active?.name?.takeIf { it.isNotBlank() }
+        ?: (StringObject.SurName + " " + StringObject.Name).trim()
+    val avatar = active?.avatar ?: StringObject.avatar
+    val subtitle = listOf(active?.group ?: StringObject.groupName, active?.degreeLevel.orEmpty())
+        .filter { it.isNotBlank() }.joinToString(" · ")
+    val description = stringResource(
+        if (expanded) R.string.settings_accounts_expanded else R.string.settings_accounts_collapsed
+    )
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .semantics { stateDescription = description }
+                    .clickable(onClickLabel = stringResource(
+                        if (expanded) R.string.settings_collapse_accounts else R.string.settings_expand_accounts
+                    )) { expanded = !expanded }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier.size(56.dp).clip(CircleShape)
+                        .background(generateColorFromHash(name).copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (avatar.isNotBlank()) {
+                        AsyncImage(model = avatar, contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Text(name.take(1).uppercase(), style = MaterialTheme.typography.headlineSmall,
+                            color = generateColorFromHash(name))
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (subtitle.isNotBlank()) {
+                        Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    modifier = Modifier.size(36.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surface, thickness = 2.dp)
+                    accounts.filterNot { it.isActive }.forEach { account ->
+                        AccountItem(account = account,
+                            onSwitch = { onSwitch(account) { expanded = false } },
+                            onRemove = { onRemove(account) })
+                        HorizontalDivider(color = MaterialTheme.colorScheme.surface, thickness = 2.dp)
+                    }
+                    TextButton(onClick = onAdd,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(16.dp))
+                        Text(stringResource(R.string.settings_add_account), modifier = Modifier.weight(1f))
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surface, thickness = 2.dp)
+                    TextButton(onClick = onLogout,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                        Text(stringResource(R.string.Exit), modifier = Modifier.fillMaxWidth())
+                    }
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.rozetka.presentation.ui.createApplication
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -37,16 +39,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.rozetka.model.CreateApplicationUiState
+import com.rozetka.presentation.navigation.Screen
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,7 +70,22 @@ fun CreateApplicationScreen(
     viewModel: CreateApplicationViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val submitState by viewModel.submitState.collectAsStateWithLifecycle()
+    val prefillError by viewModel.prefillError.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    LaunchedEffect(Unit) { viewModel.clearSubmitState() }
+    LaunchedEffect(submitState) {
+        if (submitState is SubmitApplicationState.Success) {
+            Toast.makeText(context, (submitState as SubmitApplicationState.Success).message, Toast.LENGTH_LONG).show()
+            viewModel.clearSubmitState()
+            navController.navigate(Screen.DigitalService.route) {
+                popUpTo(Screen.DigitalService.route) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -98,14 +126,26 @@ fun CreateApplicationScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Button(
-                    onClick = { viewModel.submit(applicationId, "") },
+                    onClick = { viewModel.submit(applicationId) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp)
                         .height(56.dp),
+                    enabled = submitState !is SubmitApplicationState.Loading,
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text("Отправить заявку", style = MaterialTheme.typography.titleMedium)
+                    if (submitState is SubmitApplicationState.Loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(
+                        if (submitState is SubmitApplicationState.Loading) "Отправляем…" else "Отправить заявку",
+                        style = MaterialTheme.typography.titleMedium
+                    )
                 }
             }
         }
@@ -117,16 +157,42 @@ fun CreateApplicationScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            prefillError?.let { message ->
+                item {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                }
+            }
             item {
                 ExpressiveSectionCard {
                     when (applicationId) {
-                        "arbitrary-request" -> ArbitraryFields(uiState, viewModel)
-                        "student-status", "certificate-of-attendance", "accounting" -> CertificateFields(
-                            uiState,
-                            viewModel
-                        )
+                        "arbitrary-request" -> {
+                            ContactFields(uiState, viewModel)
+                            ArbitraryFields(uiState, viewModel)
+                        }
+                        "student-status", "certificate-of-attendance", "accounting" -> {
+                            ContactFields(uiState, viewModel)
+                            CertificateFields(uiState, viewModel)
+                        }
 
-                        "financial-support" -> FinancialFields(uiState, viewModel)
+                        "financial-support" -> {
+                            ContactFields(uiState, viewModel)
+                            FinancialFields(uiState, viewModel)
+                        }
+
+                        "social-agencies", "paper-call", "retake-for-diploma",
+                        "changing-personal-data", "restoring-the-magnetic-pass",
+                        "clarification-of-passport-data", "state-accreditation",
+                        "holidays-after-training", "provision-academic-leave",
+                        "exit-academic-leave", "independently-deducted",
+                        "extension-attestation" -> {
+                            ContactFields(uiState, viewModel)
+                            CertificateFields(uiState, viewModel)
+                        }
+
+                        else -> {
+                            ContactFields(uiState, viewModel)
+                            GenericFields(uiState, viewModel)
+                        }
                     }
                 }
             }
@@ -151,6 +217,28 @@ fun CreateApplicationScreen(
                         minLines = 3,
                         shape = RoundedCornerShape(12.dp)
                     )
+                }
+            }
+
+            item {
+                when (val state = submitState) {
+                    is SubmitApplicationState.Error -> ExpressiveSectionCard(title = "Ошибка") {
+                        Text(
+                            state.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    is SubmitApplicationState.Success -> ExpressiveSectionCard(title = "Готово") {
+                        Text(
+                            state.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    else -> Unit
                 }
             }
 
@@ -185,6 +273,59 @@ fun ExpressiveSectionCard(
             }
             content()
         }
+    }
+}
+
+@Composable
+fun ContactFields(s: CreateApplicationUiState, v: CreateApplicationViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Контактные данные",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        OutlinedTextField(
+            value = s.phone,
+            onValueChange = { v.updatePhone(it) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Телефон") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp)
+        )
+        OutlinedTextField(
+            value = s.email,
+            onValueChange = { v.updateEmail(it) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("E-mail") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp)
+        )
+    }
+}
+
+@Composable
+fun GenericFields(s: CreateApplicationUiState, v: CreateApplicationViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Параметры заявки",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        OutlinedTextField(
+            value = s.subject,
+            onValueChange = { v.updateSubject(it) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Тема") },
+            shape = RoundedCornerShape(12.dp)
+        )
+        OutlinedTextField(
+            value = s.body,
+            onValueChange = { v.updateBody(it) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Описание") },
+            minLines = 3,
+            shape = RoundedCornerShape(12.dp)
+        )
     }
 }
 
@@ -237,13 +378,42 @@ fun AttachmentBlockExpressive(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun ArbitraryFields(s: CreateApplicationUiState, v: CreateApplicationViewModel) {
+    val departments by v.departments.collectAsStateWithLifecycle()
+    var expanded by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
             "Параметры запроса",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { if (departments.isNotEmpty()) expanded = it }
+        ) {
+            OutlinedTextField(
+                value = departments.find { it.id == s.selectedDepartmentId }?.name.orEmpty(),
+                onValueChange = {},
+                readOnly = true,
+                modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                label = { Text("Подразделение для обращения") },
+                placeholder = { Text("Выберите подразделение") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                shape = RoundedCornerShape(12.dp)
+            )
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                departments.forEach { department ->
+                    DropdownMenuItem(
+                        text = { Text(department.name) },
+                        onClick = {
+                            v.updateDepartment(department.id)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
         OutlinedTextField(
             value = s.subject,
             onValueChange = { v.updateSubject(it) },
@@ -333,5 +503,17 @@ fun getApplicationTitle(id: String): String = when (id) {
     "student-status" -> "О прохождении обучения"
     "arbitrary-request" -> "Произвольный запрос"
     "financial-support" -> "Дотация"
+    "social-agencies" -> "Справка в соцучреждения"
+    "paper-call" -> "Справка-вызов"
+    "retake-for-diploma" -> "Пересдача для диплома с отличием"
+    "changing-personal-data" -> "Изменение персональных данных"
+    "restoring-the-magnetic-pass" -> "Восстановление пропуска"
+    "clarification-of-passport-data" -> "Уточнение паспортных данных"
+    "state-accreditation" -> "Лицензии и аккредитация"
+    "holidays-after-training" -> "Каникулы после обучения"
+    "provision-academic-leave" -> "Академический отпуск"
+    "exit-academic-leave" -> "Выход из академотпуска"
+    "independently-deducted" -> "Отчисление по собственному желанию"
+    "extension-attestation" -> "Продление аттестации"
     else -> "Новая заявка"
 }

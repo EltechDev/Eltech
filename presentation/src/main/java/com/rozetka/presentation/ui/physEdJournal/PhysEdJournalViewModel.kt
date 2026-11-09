@@ -7,6 +7,7 @@ import com.rozetka.domain.repository.PhysEdJournalRepository
 import com.rozetka.domain.util.StringObject.guid
 import com.rozetka.model.PhysEdJournalResponse
 import com.rozetka.presentation.R
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,7 +41,7 @@ class PhysEdJournalViewModel(
                 _uiState.value = PhysEdJournalUiState.Error(
                     application.getString(
                         R.string.error_load_prefix,
-                        e.message ?: application.getString(R.string.error_unknown)
+                        e.toUserMessage()
                     )
                 )
             }

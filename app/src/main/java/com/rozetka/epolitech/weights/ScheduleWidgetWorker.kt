@@ -9,11 +9,16 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.rozetka.epolitech.R
 import com.rozetka.data.SecureStorage
+import com.rozetka.domain.repository.AppRepository
+import com.rozetka.domain.repository.PhysEdJournalRepository
+import com.rozetka.domain.repository.ProjectActivityRepository
 import com.rozetka.domain.repository.ScheduleRepository
 import com.rozetka.model.Lesson
 import com.rozetka.model.ScheduleModel
 import com.rozetka.network.MospolytechMethods
+import com.rozetka.presentation.ui.shedule.PhysEdScheduleReplacer
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.catch
 import kotlinx.serialization.encodeToString
@@ -40,6 +45,9 @@ class ScheduleWidgetWorker(
     }
 
     private val scheduleRepository: ScheduleRepository by inject()
+    private val projectActivityRepository: ProjectActivityRepository by inject()
+    private val physEdJournalRepository: PhysEdJournalRepository by inject()
+    private val appRepository: AppRepository by inject()
     private val secureStorage: SecureStorage by inject()
     private val mospolytechMethods: MospolytechMethods by inject()
     private val json = Json { ignoreUnknownKeys = true }
@@ -60,9 +68,17 @@ class ScheduleWidgetWorker(
         TodayScheduleWidget().updateAll(context)
 
         try {
-            val groupName = secureStorage.getGroupName()
+            val groupName = secureStorage.getGroupName()?.takeIf { it.isNotBlank() }
+                ?: secureStorage.getActiveAccount()?.group?.takeIf { it.isNotBlank() }
+                ?: secureStorage.getUserAccounts().firstOrNull { it.group.isNotBlank() }?.group
+                ?: com.rozetka.domain.util.StringObject.groupName.takeIf { it.isNotBlank() }
+
             if (groupName.isNullOrBlank()) {
                 throw IllegalStateException(context.getString(R.string.worker_error_group_not_found))
+            }
+
+            if (secureStorage.getGroupName().isNullOrBlank()) {
+                secureStorage.saveGroupName(groupName)
             }
 
             var workerResult: Result = Result.failure()
@@ -70,10 +86,35 @@ class ScheduleWidgetWorker(
             scheduleRepository.getSchedule(groupName)
                 .map { result ->
                     result.onSuccess { scheduleData ->
+                        
+                        var updatedSchedule = scheduleData
+                        val token = secureStorage.getToken().orEmpty()
+                        if (token.isNotBlank()) {
+                            updatedSchedule = runCatching {
+                                projectActivityRepository.replacePDDiscipline(scheduleData, token)
+                            }.getOrDefault(scheduleData)
+                            
+                            if (secureStorage.getPhysEdReplaceState()) {
+                                updatedSchedule = runCatching {
+                                    val guid = appRepository.getStudentData(token).firstOrNull()?.getOrNull()?.guidPerson
+                                    val fkData = if (!guid.isNullOrBlank()) {
+                                        physEdJournalRepository.getStudentJournal(guid).data
+                                    } else null
+                                    
+                                    val subscriptions = secureStorage.getPhysEdSubscriptions()
+                                    PhysEdScheduleReplacer.replacePhysEdInSchedule(
+                                        schedule = updatedSchedule,
+                                        fkData = fkData,
+                                        subscriptions = subscriptions
+                                    )
+                                }.getOrDefault(updatedSchedule)
+                            }
+                        }
+
                         val today = LocalDate.now()
-                        val weekInfo = findCurrentWeek(scheduleData)
+                        val weekInfo = findCurrentWeek(updatedSchedule)
                         val todayKey = today.dayOfWeek.value.toString()
-                        var lessonsForToday = scheduleData.grid[todayKey]?.flatMap { (lessonNumber, lessons) ->
+                        var lessonsForToday = updatedSchedule.grid[todayKey]?.flatMap { (lessonNumber, lessons) ->
                             lessons
                                 .filter { lesson -> isLessonInWeek(lesson, weekInfo) }
                                 .map { lesson -> lessonNumber to lesson }

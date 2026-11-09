@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import com.rozetka.model.Specialty
 import com.rozetka.model.StudentR
 import com.rozetka.presentation.R
+import com.rozetka.network.ext.toUserMessage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -76,7 +77,7 @@ object StudentsExporter {
             context.startActivity(Intent.createChooser(intent, context.getString(R.string.export_to_excel_title)))
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(context, context.getString(R.string.export_error, e.message ?: ""), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.export_error, e.toUserMessage()), Toast.LENGTH_SHORT).show()
         }
     }
 

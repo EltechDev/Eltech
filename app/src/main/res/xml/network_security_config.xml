@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <!-- Moodle serves only its leaf certificate; supply its verified issuing CA. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">online.mospolytech.ru</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/moodle_globalsign_intermediate" />
+        </trust-anchors>
+    </domain-config>
     <domain-config>
         <domain includeSubdomains="true">e.mospolytech.ru</domain>
+        <domain includeSubdomains="true">old-e.mospolytech.ru</domain>
         <trust-anchors>
             <certificates src="system" />
             <certificates src="@raw/mospolytech_cert" />

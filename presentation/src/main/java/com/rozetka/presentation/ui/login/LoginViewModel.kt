@@ -14,6 +14,7 @@ import com.rozetka.domain.repository.UsersRepository
 import com.rozetka.domain.util.StringObject
 import com.rozetka.domain.util.StringObject.ApiToken
 import com.rozetka.model.UserAccount
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,20 +69,18 @@ class LoginViewModel(
                 secureStorage.saveToken(token)
                 ApiToken = token
 
-                // Save or Update Account in Multi-Account Storage
                 val currentAccounts = secureStorage.getUserAccounts().toMutableList()
                 val existingAccountIndex = currentAccounts.indexOfFirst { it.login == login }
                 val newAccount = UserAccount(
                     login = login,
                     password = password,
                     token = token,
-                    name = "", // Will be updated after fetchUserData
+                    name = "",
                     group = "",
                     avatar = "",
                     isActive = true
                 )
                 
-                // Mark others as inactive
                 val updatedAccounts = currentAccounts.map { it.copy(isActive = false) }.toMutableList()
                 
                 if (existingAccountIndex != -1) {
@@ -156,9 +155,9 @@ class LoginViewModel(
                             StringObject.userId = data.id
                             StringObject.Name = data.name
                             StringObject.SurName = data.surname
+                            StringObject.avatar = data.avatar
                             UserDataHolder().saveUserData(data.group, data.name, data.surname, "")
-                            
-                            // Update multi-account storage with profile info
+
                             val accounts = secureStorage.getUserAccounts().toMutableList()
                             val index = accounts.indexOfFirst { it.login == _uiState.value.login }
                             if (index != -1) {
@@ -166,15 +165,36 @@ class LoginViewModel(
                                     name = "${data.name} ${data.surname}",
                                     group = data.group,
                                     avatar = data.avatar,
-                                    userId = data.id
+                                    userId = data.id,
+                                    degreeLevel = data.degreeLevel,
+                                    status = data.status,
+                                    userStatus = data.userStatus
                                 )
-                                secureStorage.saveUserAccounts(accounts)
                             }
+
+                            accounts.removeAll { it.login.isEmpty() }
+                            data.accounts.filter { it.token.isNotEmpty() }.forEach { entry ->
+                                accounts.add(
+                                    UserAccount(
+                                        login = "",
+                                        password = "",
+                                        token = entry.token,
+                                        name = entry.fio,
+                                        group = entry.group,
+                                        isActive = false,
+                                        degreeLevel = entry.degreeLevel,
+                                        status = entry.status,
+                                        userStatus = entry.userStatus
+                                    )
+                                )
+                            }
+
+                            secureStorage.saveUserAccounts(accounts)
 
                             profileLoaded = true
                         }
                         .onFailure {
-                            if (errorMessage == null) errorMessage = it.message ?: "Ошибка загрузки профиля"
+                            if (errorMessage == null) errorMessage = it.toUserMessage()
                         }
                 }
 
@@ -185,7 +205,7 @@ class LoginViewModel(
                             studentDataLoaded = true
                         }
                         .onFailure {
-                            if (errorMessage == null) errorMessage = it.message ?: "Ошибка данных студента"
+                            if (errorMessage == null) errorMessage = it.toUserMessage()
                         }
                 }
             }
@@ -198,7 +218,7 @@ class LoginViewModel(
 
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            val message = if (e is IOException) "Нет подключения к сети" else (e.message ?: "Неизвестная ошибка")
+            val message = e.toUserMessage()
             return ResultWrapper.Error(message)
         }
     }

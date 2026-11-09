@@ -33,7 +33,9 @@ class DeadlinesViewModel(
     }
 
     fun loadDeadlines() {
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
+            _uiState.value = DeadlinesUiState.Error(error.toMoodleMessage(), monthOffset == 0)
+        }) {
             _uiState.value = DeadlinesUiState.Loading
             val session = userRepository.getMoodleSession() ?: ""
             if (session.isEmpty()) {

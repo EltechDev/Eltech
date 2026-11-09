@@ -57,5 +57,9 @@ data class User(
     @SerialName("vacation_end")
     val vacationEnd: String? = null,
     @SerialName("vacation_start")
-    val vacationStart: String? = null
+    val vacationStart: String? = null,
+    @SerialName("is_token_valid")
+    val isTokenValid: Boolean = true,
+    @SerialName("accounts")
+    val accounts: List<UserAccountEntry> = emptyList()
 )

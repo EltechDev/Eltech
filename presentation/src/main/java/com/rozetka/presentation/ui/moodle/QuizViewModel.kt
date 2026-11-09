@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.rozetka.domain.repository.MoodleRepository
 import com.rozetka.domain.repository.UserRepository
 import com.rozetka.model.QuizInfoNative
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +38,7 @@ class QuizViewModel(
                     _uiState.value = QuizUiState.Success(data)
                 }
             } catch (e: Exception) {
-                _uiState.value = QuizUiState.Error(e.message ?: "Неизвестная ошибка")
+                _uiState.value = QuizUiState.Error(e.toUserMessage())
             }
         }
     }

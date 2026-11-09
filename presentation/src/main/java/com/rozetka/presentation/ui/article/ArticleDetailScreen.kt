@@ -40,6 +40,7 @@ import com.rozetka.model.ArticleDetail
 import com.rozetka.model.ContentBlock
 import com.rozetka.presentation.ui.pay.LoadingState
 import com.rozetka.presentation.util.getNavigationBarHeightDp
+import com.rozetka.presentation.util.ExpressiveErrorState
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,7 +74,7 @@ fun ArticleDetailScreen(
             .padding(top = paddingValues.calculateTopPadding())) {
             when (val state = uiState) {
                 is ArticleUiState.Loading -> LoadingState()
-                is ArticleUiState.Error -> Text(state.message, Modifier.align(Alignment.Center))
+                is ArticleUiState.Error -> ExpressiveErrorState(state.message, onUpdate = { viewModel.loadArticle(articleUrl) })
                 is ArticleUiState.Success -> ArticleLayout(state.article)
             }
         }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.rozetka.domain.repository.UsersRepository
 import com.rozetka.model.User
 import com.rozetka.domain.util.StringObject.ApiToken
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,8 @@ class ProfileViewModel(
 
     private val _uiState = MutableStateFlow<ProfileUiState>(ProfileUiState.Loading)
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
+    private val _groupChatLink = MutableStateFlow<String?>(null)
+    val groupChatLink = _groupChatLink.asStateFlow()
 
 
     init {
@@ -23,6 +26,18 @@ class ProfileViewModel(
     }
 
     fun getProfile() {
+        val token = ApiToken
+        _groupChatLink.value = null
+        viewModelScope.launch {
+            try {
+                val link = com.rozetka.network.MospolytechMethods().getGroupChat(token)
+                if (token == ApiToken) _groupChatLink.value = link
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A missing group invitation does not prevent loading services.
+            }
+        }
         viewModelScope.launch {
             _uiState.value = ProfileUiState.Loading
 
@@ -33,7 +48,7 @@ class ProfileViewModel(
                             _uiState.value = ProfileUiState.Success(payData)
                         },
                         onFailure = { throwable ->
-                            _uiState.value = ProfileUiState.Error("error: ${throwable.message}")
+                            _uiState.value = ProfileUiState.Error(throwable.toUserMessage())
                         }
                     )
                 }

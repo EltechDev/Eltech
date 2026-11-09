@@ -16,7 +16,11 @@ import android.util.Log
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,6 +116,7 @@ fun MessageBubble(
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 5.dp)
     }
 
+    val haptic = LocalHapticFeedback.current
     val uriHandler = LocalUriHandler.current
     var bounds by remember { mutableStateOf(Rect.Zero) }
 
@@ -122,9 +127,9 @@ fun MessageBubble(
                 .onGloballyPositioned { coordinates ->
                     bounds = coordinates.boundsInWindow()
                 }
-                .pointerInput(Unit) {
+                .pointerInput(message, isOverlay) {
                     detectTapGestures(
-                        onLongPress = { onLongClick(message, bounds) }
+                        onLongPress = { if (!isOverlay) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick(message, bounds) } }
                     )
                 },
             shape = bubbleShape,
@@ -165,7 +170,7 @@ fun MessageBubble(
                                     .fillMaxWidth()
                                     .heightIn(max = 200.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onImageClick(file.url) },
+                                    .combinedClickable(onClick = { if (!isOverlay) onImageClick(file.url) }, onLongClick = { if (!isOverlay) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick(message, bounds) } }),
                                 contentScale = ContentScale.Crop
                             )
                         }
@@ -173,7 +178,7 @@ fun MessageBubble(
                 }
 
                 val linkColor = MaterialTheme.colorScheme.primary
-                val annotatedText = remember(message.html) {
+                val annotatedText = remember(message.html, linkColor) {
                     val preProcessed = message.html
                         .replace("\\r\\n\\t", "")
                         .replace("\\\"", "\"")
@@ -232,13 +237,23 @@ fun MessageBubble(
 
                     val textColor = if (isMyMessage) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
 
-                    ClickableText(
+                    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    Text(
                         text = annotatedText,
                         style = TextStyle(
                             color = textColor,
                             fontSize = 16.sp
                         ),
-                        onClick = { offset ->
+                        onTextLayout = { textLayout = it },
+                        modifier = Modifier.pointerInput(message, annotatedText, isOverlay) {
+                            detectTapGestures(
+                                onLongPress = { if (!isOverlay) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onLongClick(message, bounds)
+                                } },
+                                onTap = { position ->
+                                    if (!isOverlay) {
+                                    val offset = textLayout?.getOffsetForPosition(position) ?: return@detectTapGestures
                             annotatedText.getStringAnnotations(tag = "URL", start = offset, end = offset)
                                 .firstOrNull()?.let { annotation ->
                                     try {
@@ -247,6 +262,9 @@ fun MessageBubble(
                                         Log.w("MessageBubble", "Не удалось открыть: ${annotation.item}", e)
                                     }
                                 }
+                                    }
+                                }
+                            )
                         }
                     )
                 }

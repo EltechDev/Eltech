@@ -50,8 +50,42 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 class MospolytechMethods() : MospolytechApi {
+    suspend fun getGroupChat(token: String): String? {
+        val response = messengerClient.get("https://e.mospolytech.ru/lk_api.php") {
+            url { parameters.append("getGroupChat", ""); parameters.append("token", token) }
+        }
+        check(response.status == HttpStatusCode.OK)
+        val link = response.body<com.rozetka.model.GroupChat>().link
+        val uri = java.net.URI(link)
+        return link.takeIf { uri.scheme == "https" && uri.host == "max.ru" && uri.path.startsWith("/join/") }
+    }
+    private val messengerClient by lazy { provideUnsecureHttpClientClean() }
+
+    private suspend fun <T> messengerRead(request: suspend (String) -> T): T {
+        return try {
+            kotlinx.coroutines.withTimeout(10_000) { request("https://e.mospolytech.ru/lk_api.php") }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) throw cancelled
+            request("https://old-e.mospolytech.ru/lk_api.php")
+        } catch (error: Exception) {
+            request("https://old-e.mospolytech.ru/lk_api.php")
+        }
+    }
+
+    private suspend fun messengerWriteUrl(token: String): String = messengerRead { base ->
+        val response = messengerClient.get(base) {
+            url { parameters.append("getMsgDialogues", ""); parameters.append("token", token) }
+        }
+        check(response.status.value in 200..299) { "Messenger API unavailable" }
+        response.body<List<MessageModelItem>>()
+        base
+    }
+
+    private fun enc(value: String?): String =
+        URLEncoder.encode(value ?: "", StandardCharsets.UTF_8.toString())
+
     override suspend fun getNotifications(token: String): List<com.rozetka.model.NotificationModelItem> {
-        val response = provideUnsecureHttpClient().get("/?getNotifications&token=${token}")
+        val response = provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getNotifications&token=${enc(token)}")
         return if (response.status == HttpStatusCode.OK) {
             response.body()
         } else emptyList()
@@ -80,7 +114,7 @@ class MospolytechMethods() : MospolytechApi {
         val client = provideHttpClient()
         return try {
             val response = client.submitForm(
-                url = "https://e.mospolytech.ru/old/index.php",
+                url = "https://old-e.mospolytech.ru/index.php",
                 formParameters = parameters {
                     append("ulogin", credentials.login)
                     append("upassword", credentials.password)
@@ -111,7 +145,7 @@ class MospolytechMethods() : MospolytechApi {
 
         val encodedSearch = URLEncoder.encode(search, StandardCharsets.UTF_8.toString())
         val encodedGroup = URLEncoder.encode(group, StandardCharsets.UTF_8.toString())
-        val url = "/?getStudents&search=${encodedSearch}&group=${encodedGroup}&page=${page}&perpage=${perPage}&token=${token}"
+        val url = "https://old-e.mospolytech.ru/lk_api.php?getStudents&search=${encodedSearch}&group=${encodedGroup}&page=${page}&perpage=${perPage}&token=${enc(token)}"
         return provideUnsecureHttpClient().get(url).body()
     }
 
@@ -120,9 +154,9 @@ class MospolytechMethods() : MospolytechApi {
         token: String,
         newMessage: String
     ): MessageResponse {
-        return provideUnsecureHttpClientClean().post("https://e.mospolytech.ru/old/lk_api.php") {
+        return provideUnsecureHttpClientClean().post(messengerWriteUrl(token)) {
             url {
-                parameters.append("newMessage", newMessage)
+                parameters.append("newMessage", "1")
                 parameters.append("to_id", iD)
                 parameters.append("token", token)
             }
@@ -142,10 +176,7 @@ class MospolytechMethods() : MospolytechApi {
         token: String,
         params: Map<String, String>
     ): MessageResponse {
-        return provideUnsecureHttpClient().post("https://e.mospolytech.ru/old/lk_api.php") {
-            url {
-                parameters.append("saveAppData", applicationId)
-            }
+        return provideUnsecureHttpClient().post("https://old-e.mospolytech.ru/lk_api.php") {
             setBody(
                 FormDataContent(
                     Parameters.build {
@@ -161,52 +192,52 @@ class MospolytechMethods() : MospolytechApi {
     }
 
     override suspend fun getPayInfo(toke: String): PayModel {
-        return  provideUnsecureHttpClient().get("https://e.mospolytech.ru/old/lk_api.php/?getPayments&token=${toke}").body()
+        return  provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getPayments&token=${enc(toke)}").body()
     }
 
     override suspend fun getLastNews(token: String): List<NewsModelItem> {
-        val response = provideUnsecureHttpClient().get("/?getAlerts&token=${token}")
+        val response = provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getAlerts&token=${enc(token)}")
         return if (response.status == HttpStatusCode.OK) {
             response.body()
         } else emptyList()
     }
 
     override suspend fun getUserInfo(token: String): UseModel {
-        return provideUnsecureHttpClient().get("/?getUser&token=${token}").body()
+        return provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getUser&token=${enc(token)}").body()
     }
 
     override suspend fun getAppData(toke: String): UserStudentCard {
 
-        return provideUnsecureHttpClient().get("/?getAppData&token=${toke}").body()
+        return provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getAppData&token=${enc(toke)}").body()
     }
 
     override suspend fun getMsgDialogues(token: String): List<MessageModelItem> {
-        return provideUnsecureHttpClient().get("/?getMsgDialogues&token=${token}").body()
+        return messengerRead { base -> val response = messengerClient.get("$base?getMsgDialogues&token=${enc(token)}"); check(response.status.value in 200..299); response.body() }
     }
 
     override suspend fun getDialogByID(
         token: String,
         userID: String
     ): List<MessageDialogItem> {
-        return provideUnsecureHttpClient().get("/?getMessagesInDialogue=${encodePlusToUrl(userID)}&token=${token}").body()
+        return messengerRead { base -> val response = messengerClient.get("$base?getMessagesInDialogue=${encodePlusToUrl(userID)}&token=${enc(token)}"); check(response.status.value in 200..299); response.body() }
     }
 
     override suspend fun getAcademicPerformanceBySemestr(
         token: String,
         semestr: String
-    ): AcademicPerformance = provideUnsecureHttpClient().get("/?getAcademicPerformance&semestr=&token=${token}").body()
+    ): AcademicPerformance = provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getAcademicPerformance&semestr=${enc(semestr)}&token=${enc(token)}").body()
 
-    override suspend fun getAppRequests(token: String): List<DigitalServiceModelItem>  = provideUnsecureHttpClient().get("/?getAppRequests&token=${token}").body()
+    override suspend fun getAppRequests(token: String): List<DigitalServiceModelItem>  = provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getAppRequests&token=${enc(token)}").body()
     override suspend fun getPhysedjourna(sguid: String): PhysEdJournalResponse = provideUnsecureHttpClientClean().get("https://api.mospolytech.ru/physedjournal/student/${sguid}").body()
-    override suspend fun getGroups(group: String, token: String): SearchGroupModel =  provideUnsecureHttpClient().get("/?getGroups=${group}&perpage=100000&page=1&token=${token}").body()
-    override suspend fun getPDInfo(token: String): PDModel = provideUnsecureHttpClient().get("/?PDinfo&token=${token}").body()
+    override suspend fun getGroups(group: String, token: String): SearchGroupModel =  provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getGroups=${enc(group)}&perpage=100000&page=1&token=${enc(token)}").body()
+    override suspend fun getPDInfo(token: String): PDModel = provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?PDinfo&token=${enc(token)}").body()
     override suspend fun getStaff(
         token: String,
         division: String,
         page: Int,
         perpage: Int
     ): EmployeesModel {
-        return provideUnsecureHttpClient().get("/?getStaff&search=${division}&page=${page}&perpage=${perpage}&token=${token}").body()
+        return provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getStaff&search=${enc(division)}&page=${page}&perpage=${perpage}&token=${enc(token)}").body()
     }
 
     override suspend fun getScheduleTeacher(
@@ -216,7 +247,7 @@ class MospolytechMethods() : MospolytechApi {
     ): ScheduleByDay {
 
         val encodedFio = URLEncoder.encode(fio, StandardCharsets.UTF_8.toString())
-        return provideUnsecureHttpClient().get("/?getScheduleTeacher&fio=${encodedFio}&token=${token}").body()
+        return provideUnsecureHttpClient().get("https://old-e.mospolytech.ru/lk_api.php?getScheduleTeacher&fio=${encodedFio}&token=${enc(token)}").body()
     }
 
     override suspend fun getPhysedJournal(
@@ -227,7 +258,7 @@ class MospolytechMethods() : MospolytechApi {
     }
 
     override suspend fun changeEmail(token: String, newEmail: String): String {
-        return  provideUnsecureHttpClientClean().post("https://e.mospolytech.ru/old/lk_api.php") {
+        return  provideUnsecureHttpClientClean().post("https://old-e.mospolytech.ru/lk_api.php") {
             url {
                 parameters.append("changePhone", "1")
             }
@@ -269,7 +300,7 @@ class MospolytechMethods() : MospolytechApi {
         }
     }
     override suspend fun changeNumber(token: String, number: String): String {
-       return  provideUnsecureHttpClientClean().post("https://e.mospolytech.ru/old/lk_api.php") {
+       return  provideUnsecureHttpClientClean().post("https://old-e.mospolytech.ru/lk_api.php") {
             url {
                 parameters.append("changePhone", "1")
             }
@@ -290,9 +321,9 @@ class MospolytechMethods() : MospolytechApi {
         newMessage: String
     ): MessageResponse {
 
-            return provideUnsecureHttpClientClean().post("https://e.mospolytech.ru/old/lk_api.php") {
+            return provideUnsecureHttpClientClean().post(messengerWriteUrl(token)) {
                 url {
-                    parameters.append("newMessage", newMessage)
+                    parameters.append("newMessage", "1")
                     parameters.append("to_dialogue", toDialog)
                     parameters.append("token", token)
                 }
@@ -310,7 +341,7 @@ class MospolytechMethods() : MospolytechApi {
 
     override suspend fun changeAvatar(token: String, avatarBytes: ByteArray): String {
         return provideUnsecureHttpClientClean().submitFormWithBinaryData(
-            url = "https://e.mospolytech.ru/old/lk_api.php?changeAvatar=1",
+            url = "https://old-e.mospolytech.ru/lk_api.php?changeAvatar=1",
             formData = formData {
                 append("token", token)
                 append("avatar", avatarBytes, Headers.build {
@@ -336,10 +367,10 @@ class MospolytechMethods() : MospolytechApi {
         files: List<java.io.File>
     ): MessageResponse {
 
-        return provideUnsecureHttpClientClean().post("https://e.mospolytech.ru/old/lk_api.php") {
+        return provideUnsecureHttpClientClean().post(messengerWriteUrl(token)) {
 
             url {
-                parameters.append("newMessage", message)
+                parameters.append("newMessage", "1")
                 parameters.append("to_dialogue", toDialog)
                 parameters.append("token", token)
             }
@@ -362,7 +393,7 @@ class MospolytechMethods() : MospolytechApi {
     }
     private fun parseProfile(html: String): StudentProfile {
         val doc = Jsoup.parse(html)
-        val baseUrl = "https://e.mospolytech.ru/old/"
+        val baseUrl = "https://old-e.mospolytech.ru/"
         val fullName = doc.select("h4[style*=font-size:20px]").first()?.text()
         val photoRelativeUrl = doc.select("img#avatar").first()?.attr("src")
         val photoUrl = if (photoRelativeUrl != null) baseUrl + photoRelativeUrl else null

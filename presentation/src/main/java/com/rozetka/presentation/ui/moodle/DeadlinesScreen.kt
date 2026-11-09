@@ -31,6 +31,7 @@ import com.rozetka.presentation.ui.pay.LoadingState
 import com.rozetka.presentation.util.generateColorFromHash
 import com.rozetka.presentation.util.getNavigationBarHeightDp
 import com.rozetka.presentation.util.getSubjectIcon
+import com.rozetka.presentation.util.ExpressiveErrorState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,11 +64,11 @@ fun DeadlinesScreen(
             )
         }
     ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             when (val state = uiState) {
                 is DeadlinesUiState.Loading -> LoadingState()
                 is DeadlinesUiState.Success -> DeadlinesList(state.deadlines)
-                is DeadlinesUiState.Error -> EmptyState(state.message) { viewModel.loadDeadlines() }
+                is DeadlinesUiState.Error -> ExpressiveErrorState(state.message, onUpdate = { viewModel.loadDeadlines() })
             }
         }
     }
@@ -77,14 +78,11 @@ fun DeadlinesScreen(
 private fun DeadlinesList(deadlines: List<MoodleDeadline>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = getNavigationBarHeightDp() + 80.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(deadlines, key = { it.id }) { deadline ->
             DeadlineExpressiveCard(deadline = deadline)
-        }
-        item {
-            Spacer(Modifier.size(getNavigationBarHeightDp() + 80.dp))
         }
     }
 }
@@ -192,29 +190,3 @@ private fun BadgeInfo(
     }
 }
 
-@Composable
-private fun EmptyState(message: String, onRetry: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Event,
-            contentDescription = null,
-            modifier = Modifier.size(72.dp),
-            tint = MaterialTheme.colorScheme.surfaceVariant
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = message,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onRetry) {
-            Text("Попробовать снова")
-        }
-    }
-}

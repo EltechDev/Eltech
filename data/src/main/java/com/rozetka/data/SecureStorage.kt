@@ -15,6 +15,9 @@ import java.lang.Exception
 class SecureStorage(context: Context) {
 
     private companion object {
+        @Volatile
+        var recoveredStorage = false
+        const val MASTER_KEY_ALIAS = "secure_storage_master_key"
         const val FILE_NAME = "secure_prefs_file"
         const val NAVIGATION_STATE = "navbar_state"
         const val KEY_LOGIN = "login_key"
@@ -37,38 +40,66 @@ class SecureStorage(context: Context) {
         const val KEY_USER_ACCOUNTS = "user_accounts_key"
     }
 
-    private val masterKey: MasterKey = Builder(context)
-        .setKeyScheme(KeyScheme.AES256_GCM)
-        .build()
+    val requiresReauthentication: Boolean
+        get() = recoveredStorage
 
-    private val sharedPreferences: SharedPreferences = create(
-        context,
-        FILE_NAME,
-        masterKey,
-        AES256_SIV,
-        AES256_GCM
-    )
+    private val sharedPreferences: SharedPreferences = synchronized(SecureStorage::class.java) {
+        fun open(): SharedPreferences {
+            val masterKey = Builder(context, MASTER_KEY_ALIAS)
+                .setKeyScheme(KeyScheme.AES256_GCM)
+                .build()
+            return create(context, FILE_NAME, masterKey, AES256_SIV, AES256_GCM)
+                .also { it.all } // Validate values as well as the encrypted keysets.
+        }
+        try {
+            open()
+        } catch (_: Throwable) {
+            try {
+                val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore")
+                keyStore.load(null)
+                keyStore.deleteEntry(MASTER_KEY_ALIAS)
+            } catch (_: Throwable) {}
+
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                    context.deleteSharedPreferences(FILE_NAME)
+                } else {
+                    context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+                }
+            } catch (_: Throwable) {}
+
+            try {
+                open().also { recoveredStorage = true }
+            } catch (_: Throwable) {
+                recoveredStorage = true
+                context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+            }
+        }
+    }
 
     private val json = Json
 
+    fun readChatCache(key: String): String? = getString("chat_cache_v1_$key")
+    fun writeChatCache(key: String, value: String) = saveString("chat_cache_v1_$key", value)
+
     private fun saveString(key: String, value: String?) {
-        sharedPreferences.edit { putString(key, value) }
+        runCatching { sharedPreferences.edit { putString(key, value) } }
     }
 
     private fun getString(key: String): String? {
-        return sharedPreferences.getString(key, null)
+        return runCatching { sharedPreferences.getString(key, null) }.getOrNull()
     }
 
     private fun saveBoolean(key: String, value: Boolean) {
-        sharedPreferences.edit { putBoolean(key, value) }
+        runCatching { sharedPreferences.edit { putBoolean(key, value) } }
     }
 
     private fun getBoolean(key: String, defaultValue: Boolean = false): Boolean {
-        return sharedPreferences.getBoolean(key, defaultValue)
+        return runCatching { sharedPreferences.getBoolean(key, defaultValue) }.getOrDefault(defaultValue)
     }
 
     private fun remove(key: String) {
-        sharedPreferences.edit { remove(key) }
+        runCatching { sharedPreferences.edit { remove(key) } }
     }
 
     fun saveLogin(login: String) = saveString(KEY_LOGIN, login)
@@ -77,7 +108,10 @@ class SecureStorage(context: Context) {
     fun savePassword(password: String) = saveString(KEY_PASSWORD, password)
     fun getPassword(): String? = getString(KEY_PASSWORD)
 
-    fun saveToken(token: String) = saveString(KEY_TOKEN, token)
+    fun saveToken(token: String) {
+        saveString(KEY_TOKEN, token)
+        recoveredStorage = false
+    }
     fun getToken(): String? = getString(KEY_TOKEN)
 
     fun clearLogin() = remove(KEY_LOGIN)
@@ -85,10 +119,12 @@ class SecureStorage(context: Context) {
     fun clearToken() = remove(KEY_TOKEN)
 
     fun clearCredentials() {
-        sharedPreferences.edit {
-            remove(KEY_LOGIN)
-            remove(KEY_PASSWORD)
-            remove(KEY_TOKEN)
+        runCatching {
+            sharedPreferences.edit {
+                remove(KEY_LOGIN)
+                remove(KEY_PASSWORD)
+                remove(KEY_TOKEN)
+            }
         }
     }
 
@@ -184,7 +220,10 @@ class SecureStorage(context: Context) {
         }
     }
 
+    fun getActiveAccount(): com.rozetka.model.UserAccount? =
+        getUserAccounts().firstOrNull { it.isActive }
+
     fun clearAllData() {
-        sharedPreferences.edit { clear() }
+        runCatching { sharedPreferences.edit { clear() } }
     }
 }

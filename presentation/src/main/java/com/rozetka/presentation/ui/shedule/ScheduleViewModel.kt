@@ -13,12 +13,16 @@ import com.rozetka.domain.util.StringObject.campusToken
 import com.rozetka.model.ScheduleModel
 import com.rozetka.network.campus.CampusApi
 import com.rozetka.presentation.R
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -55,6 +59,8 @@ class ScheduleViewModel(
 
     private val _isPhysEdReplaceEnabled = MutableStateFlow(secureStorage.getPhysEdReplaceState())
     val isPhysEdReplaceEnabled: StateFlow<Boolean> = _isPhysEdReplaceEnabled.asStateFlow()
+    private var scheduleJob: Job? = null
+    private var loadedGroup: String? = null
 
     fun togglePhysEdReplace() {
         val newState = !_isPhysEdReplaceEnabled.value
@@ -64,6 +70,7 @@ class ScheduleViewModel(
     }
 
     init {
+        getSchedule(StringObject.groupName)
         viewModelScope.launch {
             val token = secureStorage.getToken().orEmpty()
             if (token.isNotBlank()) {
@@ -72,25 +79,29 @@ class ScheduleViewModel(
             try {
                 campusToken = campusApi.getBearerToken().token
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.e("ScheduleViewModel", "Failed to get campus token", e)
             }
-            getSchedule(StringObject.groupName)
         }
     }
 
     fun getSchedule(group: String) {
-        viewModelScope.launch {
+        scheduleJob?.cancel()
+        scheduleJob = viewModelScope.launch {
             if (StringObject.ApiToken.isBlank()) {
                 val savedToken = secureStorage.getToken().orEmpty()
                 if (savedToken.isNotBlank()) {
                     StringObject.ApiToken = savedToken
                 }
             }
-            _uiState.value = ScheduleUiState.Loading
 
-            val userOwnGroup = secureStorage.getGroupName().toString().trim()
+            val userOwnGroup = secureStorage.getGroupName().orEmpty().trim()
             val groupToFetch = if (group.isEmpty()) userOwnGroup else group.trim()
             val isUserOwnGroup = userOwnGroup.isNotEmpty() && groupToFetch.equals(userOwnGroup, ignoreCase = true)
+            if (!groupToFetch.equals(loadedGroup, ignoreCase = true) || _uiState.value !is ScheduleUiState.Success) {
+                _uiState.value = ScheduleUiState.Loading
+            }
+            loadedGroup = groupToFetch
 
             if (groupToFetch.isEmpty()) {
                 _uiState.value =
@@ -101,17 +112,17 @@ class ScheduleViewModel(
             // Always use the robust getSchedule from repository
             scheduleRepository.getSchedule(groupToFetch)
                 .catch { e ->
+                    if (e is CancellationException) throw e
                     Log.e("ScheduleViewModel", "Flow error in getSchedule", e)
-                    _uiState.value = ScheduleUiState.Error(
-                        application.getString(
-                            R.string.error_critical_prefix,
-                            e.message ?: "Unknown error"
-                        )
+                    if (_uiState.value !is ScheduleUiState.Success) _uiState.value = ScheduleUiState.Error(
+                        e.toUserMessage()
                     )
                 }
                 .collect { result ->
                     result.onSuccess { scheduleData ->
                         try {
+                            // Show local data before optional remote enrichment.
+                            _uiState.value = ScheduleUiState.Success(processScheduleData(scheduleData))
                             val token = StringObject.ApiToken
                             var updatedSchedule = if (isUserOwnGroup && token.isNotBlank()) {
                                 runCatching {
@@ -138,16 +149,18 @@ class ScheduleViewModel(
                             }
 
                             val screenData = processScheduleData(updatedSchedule)
+                            coroutineContext.ensureActive()
                             _uiState.value = ScheduleUiState.Success(screenData)
                         } catch (e: Exception) {
+                            if (e is CancellationException) throw e
                             Log.e("ScheduleViewModel", "Error processing schedule data", e)
-                            _uiState.value = ScheduleUiState.Error(application.getString(R.string.error_processing_schedule_data))
+                            if (_uiState.value !is ScheduleUiState.Success) _uiState.value = ScheduleUiState.Error(application.getString(R.string.error_processing_schedule_data))
                         }
                     }
                     result.onFailure { throwable ->
                         Log.e("ScheduleViewModel", "Result failure in getSchedule", throwable)
-                        _uiState.value = ScheduleUiState.Error(
-                            application.getString(R.string.error_load_prefix, throwable.message ?: "Network error")
+                        if (_uiState.value !is ScheduleUiState.Success) _uiState.value = ScheduleUiState.Error(
+                            throwable.toUserMessage()
                         )
                     }
                 }

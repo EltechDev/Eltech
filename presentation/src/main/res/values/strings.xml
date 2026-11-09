@@ -116,6 +116,7 @@
     <string name="login_button">Login</string>
     <string name="pay">Payment</string>
     <string name="pay_title">Payment</string>
+    <string name="payment_contracts_title">Contracts and payments</string>
     <string name="education_payment_title">Tuition Payment</string>
     <string name="educational_contract">Educational Contract: %1$s</string>
     <string name="dormitory_payment_title">Dormitory Payment</string>
@@ -391,4 +392,16 @@
     <string name="schedule_missing_message">Regular schedule was not found for group %1$s.</string>
     <string name="break_item">Break</string>
     <string name="error_processing_schedule_data">Error processing schedule data</string>
+    <string name="app_icon_title">App icon</string>
+    <string name="icon_default">Default</string>
+    <string name="icon_book">Book</string>
+    <string name="icon_group20">Emblem</string>
+    <string name="icon_loading">Circle</string>
+    <string name="icon_blue">Blue</string>
+    <string name="icon_green">Green</string>
+    <string name="icon_dark">Dark</string>
+    <string name="icon_purple">Purple</string>
+
+    <string name="select_digital_service_request">Select a request</string>
+    <string name="select_digital_service_request_prompt">Click on a request in the list on the left to view detailed information.</string>
 </resources>

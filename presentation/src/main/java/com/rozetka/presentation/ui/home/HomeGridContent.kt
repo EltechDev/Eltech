@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -38,7 +39,8 @@ fun HomeGridContent(
     onEventClick: (PolytechEvent) -> Unit,
     navController: NavController,
     onExternalClick: (ExternalNewsItem) -> Unit,
-    onLoadMore: () -> Unit
+    onLoadMore: () -> Unit,
+    overview: HomeOverviewData = HomeOverviewData()
 ) {
     val gridState = rememberLazyGridState()
     val shouldLoadMore = remember {
@@ -63,6 +65,9 @@ fun HomeGridContent(
     ) {
         when (pageIndex) {
             0 -> {
+                item(key = "home_overview", span = { GridItemSpan(maxLineSpan) }) {
+                    HomeOverview(overview, navController)
+                }
                 items(state.externalNews) { item ->
                     ExternalNewsCard(item = item, onClick = {
                         val encodedUrl =
@@ -128,3 +133,4 @@ fun HomeGridContent(
         }
     }
 }
+

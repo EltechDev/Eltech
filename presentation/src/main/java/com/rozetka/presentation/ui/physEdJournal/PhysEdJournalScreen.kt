@@ -70,6 +70,7 @@ import com.rozetka.presentation.R
 import com.rozetka.presentation.navigation.Screen
 import com.rozetka.presentation.ui.pay.LoadingState
 import com.rozetka.presentation.util.generateColorFromHash
+import com.rozetka.presentation.util.ExpressiveErrorState
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -133,7 +134,7 @@ fun PhysEdJournalScreen(
                         EmptyStudentCard(state.studentData.detail)
                     }
                 }
-                is PhysEdJournalUiState.Error -> ErrorState(
+                is PhysEdJournalUiState.Error -> ExpressiveErrorState(
                     message = state.message,
                     onUpdate = { viewModel.loadStudentData() }
                 )
@@ -424,21 +425,6 @@ private fun EmptyStudentCard(detail: String?) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ErrorState(message: String, onUpdate: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .padding(16.dp)
-            .fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(text = message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onUpdate) { Text(stringResource(R.string.try_again)) }
     }
 }
 

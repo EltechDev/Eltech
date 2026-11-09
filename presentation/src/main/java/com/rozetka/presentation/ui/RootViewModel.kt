@@ -43,13 +43,24 @@ class RootViewModel(
             val savedPassword = secureStorage.getPassword()
             val savedToken = secureStorage.getToken()
 
-            // Initialize token immediately for offline-first support
+            if (secureStorage.requiresReauthentication) {
+                ApiToken = ""
+                StringObject.isGuest = true
+                _startDestination.value = LOGIN_ROUTE
+                return@launch
+            }
+
             if (!savedToken.isNullOrBlank()) {
                 ApiToken = savedToken
             }
 
-            if (!secureStorage.getGroupName().isNullOrEmpty()) {
-                StringObject.groupName = secureStorage.getGroupName().orEmpty()
+            val savedGroup = secureStorage.getGroupName()
+                ?.takeIf { it.isNotBlank() }
+                ?: secureStorage.getActiveAccount()?.group?.takeIf { it.isNotBlank() }
+
+            if (!savedGroup.isNullOrEmpty()) {
+                secureStorage.saveGroupName(savedGroup)
+                StringObject.groupName = savedGroup
                 _startDestination.value = MAIN_ROUTE
             }
             if (savedLogin.isNullOrBlank() || savedPassword.isNullOrBlank()) {
@@ -65,9 +76,11 @@ class RootViewModel(
                 is ResultWrapperLogin.Success -> {
                     val newToken = loginResult.data?.token
                     if (newToken != null) {
-                        secureStorage.saveToken(newToken)
-                        ApiToken = newToken
-                        newToken
+                        val activeAccount = secureStorage.getActiveAccount()
+                        val token = activeAccount?.token?.takeIf { it.isNotEmpty() } ?: newToken
+                        secureStorage.saveToken(token)
+                        ApiToken = token
+                        token
                     } else {
                         authFailed = true
                         null
@@ -81,9 +94,12 @@ class RootViewModel(
                             null
                         }
                         is ErrorType.Network, is ErrorType.Server, is ErrorType.Unknown -> {
-                            if (!savedToken.isNullOrBlank()) {
-                                ApiToken = savedToken
-                                savedToken
+                            val activeAccount = secureStorage.getActiveAccount()
+                            val fallbackToken = activeAccount?.token?.takeIf { it.isNotEmpty() }
+                                ?: savedToken?.takeIf { !it.isBlank() }
+                            if (fallbackToken != null) {
+                                ApiToken = fallbackToken
+                                fallbackToken
                             } else {
                                 null
                             }
@@ -96,17 +112,30 @@ class RootViewModel(
                 var profileLoaded = false
                 var studentDataLoaded = false
 
+                val activeAccount = secureStorage.getActiveAccount()
+                if (activeAccount != null) {
+                    StringObject.avatar = activeAccount.avatar
+                    if (activeAccount.name.isNotEmpty()) {
+                        StringObject.Name = activeAccount.name.substringBefore(" ")
+                        StringObject.SurName = activeAccount.name.substringAfter(" ", "")
+                    }
+                }
+
                 val profileJob = launch {
-                    usersRepository.getUserProfile(tokenToUse).firstOrNull()
-                        ?.onSuccess { data ->
+                    usersRepository.getUserProfile(tokenToUse).collect { result ->
+                        result.onSuccess { data ->
                             secureStorage.saveGroupName(data.group)
                             StringObject.groupName = data.group
                             StringObject.userId = data.id
                             StringObject.Name = data.name
                             StringObject.SurName = data.surname
+                            StringObject.avatar = data.avatar
                             UserDataHolder().saveUserData(data.group, data.name, data.surname, "")
                             profileLoaded = true
+                            StringObject.isGuest = false
+                            _startDestination.value = MAIN_ROUTE
                         }
+                    }
                 }
 
                 val studentDataJob = launch {

@@ -2,15 +2,16 @@ package com.rozetka.epolitech.weights
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
 import androidx.glance.action.Action
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartService
@@ -31,7 +32,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.rozetka.data.SecureStorage
 import com.rozetka.epolitech.R
-import com.rozetka.epolitech.StartScheduleAction
+import com.rozetka.epolitech.scheduleWidgetIntent
 import com.rozetka.epolitech.services.LessonNotificationService
 import com.rozetka.model.Lesson
 import java.text.SimpleDateFormat
@@ -93,19 +94,7 @@ fun NewLessonCardGlance(lessonInfo: Pair<String, Lesson>, dateString: String) {
         else -> GlanceTheme.colors.onSurface
     }
 
-    val clickableAction: Action = if (!SecureStorage(context).getScheduleNotificationState()) {
-        actionRunCallback<StartScheduleAction>()
-    } else {
-        val serviceIntent = Intent(context, LessonNotificationService::class.java).apply {
-            action = LessonNotificationService.ACTION_START
-            putExtra(LessonNotificationService.EXTRA_LESSSON_NAME, lesson.sbj)
-            putExtra(LessonNotificationService.EXTRA_LESSSON_TIME, lessonTime)
-            putExtra(LessonNotificationService.EXTRA_LESSSON_AUDITORY, auditoryText)
-            putExtra(LessonNotificationService.EXTRA_LESSSON_START_TIME, lessonStartTimeMillis)
-            putExtra(LessonNotificationService.EXTRA_LESSSON_END_TIME, lessonEndTimeMillis)
-        }
-        actionStartService(intent = serviceIntent, isForegroundService = true)
-    }
+    val clickableAction: Action = actionStartActivity(scheduleWidgetIntent(context))
 
     Box(
         modifier = GlanceModifier

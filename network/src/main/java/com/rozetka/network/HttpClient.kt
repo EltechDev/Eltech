@@ -25,7 +25,7 @@ fun provideHttpClient(): HttpClient = HttpClient(Android) {
         })
     }
     defaultRequest {
-        url("https://e.mospolytech.ru/old/index.php")
+        url("https://old-e.mospolytech.ru/index.php")
     }
     engine {
         sslManager = { httpsURLConnection ->
@@ -70,7 +70,7 @@ fun provideUnsecureHttpClient(): HttpClient = HttpClient(Android) {
         })
     }
     defaultRequest {
-        url(politechApiURL)
+        url("https://old-e.mospolytech.ru/lk_api.php")
     }
 
 

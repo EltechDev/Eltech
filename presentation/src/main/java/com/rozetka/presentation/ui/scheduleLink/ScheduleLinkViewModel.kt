@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import com.rozetka.domain.repository.ProjectActivityRepository
 import com.rozetka.domain.util.StringObject
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -67,7 +68,7 @@ class ScheduleLinkViewModel(
 
             scheduleFlow
                 .catch { e ->
-                    _uiState.value = ScheduleUiState.Error(application.getString(R.string.error_critical_prefix, e.message))
+                    _uiState.value = ScheduleUiState.Error(e.toUserMessage())
                 }
                 .collect { result ->
                     result.onSuccess { scheduleData ->
@@ -90,7 +91,7 @@ class ScheduleLinkViewModel(
                     }
                     result.onFailure { throwable ->
                         _uiState.value = ScheduleUiState.Error(
-                            application.getString(R.string.error_load_prefix, throwable.message)
+                            throwable.toUserMessage()
                         )
                     }
                 }

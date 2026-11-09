@@ -195,6 +195,7 @@
 
     <string name="pay">Оплата</string>
     <string name="pay_title">Оплата</string>
+    <string name="payment_contracts_title">Договоры и оплаты</string>
     <string name="education_payment_title">Оплата обучения</string>
     <string name="educational_contract">Договор на обучение: %1$s</string>
     <string name="dormitory_payment_title">Оплата общежития</string>
@@ -400,4 +401,16 @@
     <string name="schedule_missing_message">Для группы %1$s не найдено регулярного расписания.</string>
     <string name="break_item">Перерыв</string>
     <string name="error_processing_schedule_data">Ошибка обработки данных расписания</string>
+    <string name="app_icon_title">Иконка приложения</string>
+    <string name="icon_default">Стандартная</string>
+    <string name="icon_book">Книга</string>
+    <string name="icon_group20">Эмблема</string>
+    <string name="icon_loading">Кольцо</string>
+    <string name="icon_blue">Синяя</string>
+    <string name="icon_green">Зелёная</string>
+    <string name="icon_dark">Тёмная</string>
+    <string name="icon_purple">Фиолетовая</string>
+
+    <string name="select_digital_service_request">Выберите заявление</string>
+    <string name="select_digital_service_request_prompt">Нажмите на заявление в списке слева, чтобы просмотреть подробную информацию.</string>
 </resources>

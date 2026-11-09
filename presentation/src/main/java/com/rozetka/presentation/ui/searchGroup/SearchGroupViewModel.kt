@@ -9,6 +9,7 @@ import com.rozetka.data.SecureStorage
 import com.rozetka.domain.util.StringObject.ApiToken
 import com.rozetka.localdata.SettingsData
 import com.rozetka.network.MospolytechMethods
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,7 +62,7 @@ class SearchGroupViewModel(
                 }
             } catch (e: Exception) {
                 _uiState.value = SearchGroupUiState.Error(
-                    e.message ?: "Неизвестная ошибка поиска групп."
+                    e.toUserMessage()
                 )
             }
         }

@@ -78,6 +78,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val overview by viewModel.overview.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 4 })
@@ -213,6 +214,7 @@ fun HomeScreen(
                         pageSpacing = 16.dp
                     ) { pageIndex ->
                         HomeGridContent(
+                            overview = overview,
                             state = state,
                             pageIndex = pageIndex,
                             onNewsClick = { selectedNewsItem = it },
@@ -267,3 +269,4 @@ fun HomeScreen(
         }
     }
 }
+

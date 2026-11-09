@@ -2,6 +2,7 @@ package com.rozetka.presentation.ui.moodle.quiz
 
 
 
+import com.rozetka.presentation.ui.moodle.toMoodleMessage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rozetka.domain.repository.MoodleRepository
@@ -16,7 +17,11 @@ sealed interface ActiveQuizUiState {
     object Loading : ActiveQuizUiState
     data class Active(
         val attempt: ActiveQuizAttempt,
-        val selectedAnswers: Map<String, String> // name -> value
+        val selectedAnswers: Map<String, String>,
+        val answeredQuestions: Int = 0,
+        val formReady: Boolean = false,
+        val submitting: Boolean = false,
+        val error: String? = null
     ) : ActiveQuizUiState
     object Finished : ActiveQuizUiState
     data class Error(val message: String) : ActiveQuizUiState
@@ -31,7 +36,10 @@ class ActiveQuizViewModel(
     val uiState: StateFlow<ActiveQuizUiState> = _uiState.asStateFlow()
 
     fun loadAttempt(attemptUrl: String) {
-        viewModelScope.launch {
+        if (_uiState.value is ActiveQuizUiState.Active) return
+        viewModelScope.launch(kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
+            _uiState.value = ActiveQuizUiState.Error(error.toMoodleMessage())
+        }) {
             _uiState.value = ActiveQuizUiState.Loading
             val session = userRepository.getMoodleSession() ?: ""
             val attempt = repository.getActiveAttempt(session, attemptUrl)
@@ -48,24 +56,31 @@ class ActiveQuizViewModel(
         }
     }
 
-    fun selectAnswer(inputName: String, inputValue: String, sequenceCheckName: String, sequenceCheckValue: String) {
-        val currentState = _uiState.value
-        if (currentState is ActiveQuizUiState.Active) {
-            val newAnswers = currentState.selectedAnswers.toMutableMap()
-            newAnswers[inputName] = inputValue
+    fun renderFailed() {
+        val current = _uiState.value as? ActiveQuizUiState.Active ?: return
+        _uiState.value = current.copy(error = "Не удалось прочитать ответы. Попытка не завершена.")
+    }
 
-            // Moodle требует отправлять token sequencecheck вместе с каждым измененным ответом
-            newAnswers[sequenceCheckName] = sequenceCheckValue
+    fun updateRenderedAnswers(attemptId: String, answers: Map<String, String>, answeredQuestions: Int) {
+        val current = _uiState.value as? ActiveQuizUiState.Active ?: return
+        if (current.attempt.attemptId != attemptId || current.submitting) return
+        _uiState.value = current.copy(selectedAnswers = answers,
+            answeredQuestions = answeredQuestions.coerceIn(0, current.attempt.questions.size), formReady = true)
+    }
 
-            _uiState.value = currentState.copy(selectedAnswers = newAnswers)
-        }
+    fun submitRenderedAnswers(answers: Map<String, String>) {
+        val current = _uiState.value as? ActiveQuizUiState.Active ?: return
+        _uiState.value = current.copy(selectedAnswers = answers)
+        submitTest()
     }
 
     fun submitTest() {
         val currentState = _uiState.value
-        if (currentState is ActiveQuizUiState.Active) {
-            _uiState.value = ActiveQuizUiState.Loading
-            viewModelScope.launch {
+        if (currentState is ActiveQuizUiState.Active && !currentState.submitting) {
+            _uiState.value = currentState.copy(submitting = true, error = null)
+            viewModelScope.launch(kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
+            _uiState.value = currentState.copy(error = error.toMoodleMessage())
+        }) {
                 val session = userRepository.getMoodleSession() ?: ""
                 val success = repository.submitQuizAnswers(
                     moodleSession = session,
@@ -78,7 +93,7 @@ class ActiveQuizViewModel(
                 if (success) {
                     _uiState.value = ActiveQuizUiState.Finished
                 } else {
-                    _uiState.value = ActiveQuizUiState.Error("Ошибка при отправке ответов.")
+                    _uiState.value = currentState.copy(error = "Ошибка при отправке ответов. Попробуйте снова.")
                 }
             }
         }

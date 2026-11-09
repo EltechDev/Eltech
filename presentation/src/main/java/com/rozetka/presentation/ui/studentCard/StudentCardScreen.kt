@@ -74,6 +74,7 @@ import com.rozetka.presentation.util.CollapsingToolbarScaffold
 import com.rozetka.presentation.util.ScrollStrategy
 import com.rozetka.presentation.util.getNavigationBarHeightDp
 import com.rozetka.presentation.util.rememberCollapsingToolbarScaffoldState
+import com.rozetka.presentation.util.ExpressiveErrorState
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -104,26 +105,7 @@ fun StudentCardScreen(
             }
         )
 
-        is StudentCardUiState.Error -> ErrorState(message = state.message) { viewModel.refreshData() }
-    }
-}
-
-@Composable
-private fun ErrorState(message: String, onUpdate: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Button(onClick = onUpdate) {
-            Text(
-                text = stringResource(R.string.error_load_data_retry, message),
-                modifier = Modifier.padding(16.dp),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
+        is StudentCardUiState.Error -> ExpressiveErrorState(message = state.message, onUpdate = { viewModel.refreshData() })
     }
 }
 

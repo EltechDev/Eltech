@@ -30,6 +30,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -106,6 +109,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
@@ -127,7 +133,7 @@ import com.rozetka.presentation.ui.pay.LoadingState
 import com.rozetka.presentation.ui.viewer.ImageViewer
 import com.rozetka.presentation.util.IDownloadUtils
 import com.rozetka.presentation.util.generateColorFromHash
-import com.rozetka.presentation.util.getNavigationBarHeightDp
+import com.rozetka.presentation.util.ExpressiveErrorState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -351,8 +357,7 @@ fun DialogScreen(
     var hasMediaPermission by remember {
         mutableStateOf(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED &&
-                        ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+                ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
             } else {
                 ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
             }
@@ -424,11 +429,12 @@ fun DialogScreen(
     var containerPosition by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { 
-        containerPosition = it.positionInWindow() 
+    Box(modifier = Modifier.fillMaxSize().onGloballyPositioned {
+        containerPosition = it.positionInWindow()
         containerSize = it.size
     }) {
         Scaffold(
+            modifier = Modifier.blur(if (selectedMessageForAction != null) 12.dp else 0.dp),
             topBar = {
                 TopAppBar(
                     title = {
@@ -557,7 +563,7 @@ fun DialogScreen(
                                 showGallery = true
                             } else {
                                 val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO)
+                                    arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES)
                                 } else {
                                     arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
                                 }
@@ -574,7 +580,10 @@ fun DialogScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top= paddingValues.calculateTopPadding(), bottom = if(isSubject) 0.dp else paddingValues.calculateBottomPadding())
+                    .padding(
+                        top = paddingValues.calculateTopPadding(),
+                        bottom = if (isSubject) 0.dp else paddingValues.calculateBottomPadding()
+                    )
             ) {
                 when (val state = uiState) {
                     is DialogUiState.Loading -> LoadingState()
@@ -589,9 +598,10 @@ fun DialogScreen(
                             viewerStartIndex = index
                         }
                     )
-                    is DialogUiState.Error -> ErrorState(message = state.message) {
-                        dialogViewModel.loadMessages(userId, isSilent = false)
-                    }
+                    is DialogUiState.Error -> ExpressiveErrorState(
+                        message = state.message,
+                        onUpdate = { dialogViewModel.loadMessages(userId, isSilent = false) },
+                    )
                 }
             }
         }
@@ -629,7 +639,7 @@ fun DialogScreen(
                 },
                 onRequestMediaAccess = {
                     val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO)
+                        arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES)
                     } else {
                         arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
                     }
@@ -667,12 +677,14 @@ fun DialogScreen(
                         )
                     }
 
-                    val menuY = if (with(density) { (bounds.bottom - containerPosition.y).toDp() } > 550.dp) {
+                    val preferredMenuY = if (with(density) { (bounds.bottom - containerPosition.y).toDp() } > 550.dp) {
                         dpY - 180.dp
                     } else {
                         dpY + with(density) { bounds.height.toDp() } + 16.dp
                     }
 
+                    val containerHeightDp = with(density) { containerSize.height.toDp() }
+                    val menuY = preferredMenuY.coerceIn(8.dp, (containerHeightDp - 216.dp).coerceAtLeast(8.dp))
                     val menuX = if (isMyMessage) {
                         (dpX + with(density) { bounds.width.toDp() } - 220.dp).coerceIn(16.dp, (containerWidthDp - 236.dp).coerceAtLeast(16.dp))
                     } else {
@@ -686,7 +698,7 @@ fun DialogScreen(
                     ) {
                         Card(
                             shape = RoundedCornerShape(24.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFDCE4D9)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
                         ) {
                             Column(modifier = Modifier.width(220.dp).padding(12.dp)) {
@@ -694,7 +706,7 @@ fun DialogScreen(
                                     icon = Icons.Default.ContentCopy,
                                     text = "Копировать",
                                     onClick = {
-                                        clipboardManager.setText(AnnotatedString(message.html))
+                                        clipboardManager.setText(AnnotatedString(HtmlCompat.fromHtml(message.html, HtmlCompat.FROM_HTML_MODE_COMPACT).toString()))
                                         Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
                                         selectedMessageForAction = null
                                     }
@@ -706,7 +718,7 @@ fun DialogScreen(
                                     onClick = {
                                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, message.html)
+                                            putExtra(Intent.EXTRA_TEXT, HtmlCompat.fromHtml(message.html, HtmlCompat.FROM_HTML_MODE_COMPACT).toString())
                                         }
                                         context.startActivity(Intent.createChooser(sendIntent, "Отправить сообщение"))
                                         selectedMessageForAction = null
@@ -738,25 +750,29 @@ fun DialogScreen(
 
 @Composable
 fun ExpressiveMenuItem(icon: ImageVector, text: String, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color(0xFF191C19),
+            tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(24.dp)
         )
         Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.bodyLarge,
-            color = Color(0xFF191C19),
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Medium
         )
     }
@@ -773,6 +789,12 @@ private fun uriToFile(context: Context, uri: Uri): java.io.File? {
             } else "temp_file"
         } ?: "temp_file"
 
+        if (contentResolver.getType(uri)?.startsWith("video/") == true || isUnsupportedChatVideo(name)) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                Toast.makeText(context, "Отправка видео не поддерживается", Toast.LENGTH_SHORT).show()
+            }
+            return null
+        }
         val tempFile = java.io.File(context.cacheDir, name)
         contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(tempFile).use { output ->
@@ -796,6 +818,7 @@ private fun DialogSuccessState(
     onMediaClick: (Int, List<String>) -> Unit
 ) {
     val listState = rememberLazyListState()
+    val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val filteredMessages = remember(messages, searchQuery) {
         if (searchQuery.isBlank()) {
@@ -841,8 +864,8 @@ private fun DialogSuccessState(
     var containerPosition by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { 
-        containerPosition = it.positionInWindow() 
+    Box(modifier = Modifier.fillMaxSize().onGloballyPositioned {
+        containerPosition = it.positionInWindow()
         containerSize = it.size
     }) {
         LazyColumn(
@@ -854,6 +877,11 @@ private fun DialogSuccessState(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             reverseLayout = true
         ) {
+            if (isSubject) {
+                item(key = "navigation_bar_spacer") {
+                    Spacer(Modifier.height(navigationBarBottom + 8.dp))
+                }
+            }
             items(
                 items = groupedItems,
                 key = { item ->
@@ -885,9 +913,6 @@ private fun DialogSuccessState(
                         }
                     }
                 }
-            }
-            if (isSubject) {
-                item { Spacer(Modifier.height(getNavigationBarHeightDp())) }
             }
         }
     }
@@ -939,6 +964,7 @@ fun MessageInputExpressive(
     onAttachFile: () -> Unit,
     onRemoveFile: (java.io.File) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     var showFormatMenu by remember { mutableStateOf(false) }
     val visualTransformation = remember { MarkdownVisualTransformation() }
 
@@ -949,7 +975,7 @@ fun MessageInputExpressive(
             .imePadding()
     ) {
         Surface(
-            tonalElevation = 3.dp,
+            tonalElevation = 0.dp,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -982,28 +1008,21 @@ fun MessageInputExpressive(
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconButton(
-                        onClick = onAttachFile,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(28.dp)
-                                .border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
-                                .padding(4.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
                     TextField(
                         value = textValue,
                         onValueChange = onTextChanged,
                         visualTransformation = visualTransformation,
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("Сообщение...") },
-                        shape = RoundedCornerShape(50),
+                        placeholder = { Text("Сообщение") },
+                        leadingIcon = {
+                            IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAttachFile()
+                            }) {
+                                Icon(Icons.Default.Add, contentDescription = "Прикрепить файл")
+                            }
+                        },
+                        shape = RoundedCornerShape(28.dp),
                         colors = TextFieldDefaults.colors(
                             focusedIndicatorColor = Color.Transparent,
                             unfocusedIndicatorColor = Color.Transparent,
@@ -1064,7 +1083,10 @@ fun MessageInputExpressive(
                         modifier = Modifier.padding(bottom = 4.dp)
                     ) {
                         IconButton(
-                            onClick = onSendMessage,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSendMessage()
+                            },
                             colors = IconButtonDefaults.iconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
@@ -1134,17 +1156,3 @@ fun SelectedFilePreviewItem(
     }
 }
 
-@Composable
-private fun ErrorState(message: String, onRetry: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(text = message, color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onRetry) {
-            Text("Повторить")
-        }
-    }
-}

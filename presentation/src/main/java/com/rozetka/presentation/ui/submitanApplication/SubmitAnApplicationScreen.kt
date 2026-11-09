@@ -146,6 +146,7 @@ fun getServiceData(): List<ServiceSection> {
 fun SubmitAnApplicationScreen(navController: NavController) {
     var searchQuery by remember { mutableStateOf("") }
     var showDialog by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
     val allSections = remember { getServiceData() }
 
@@ -171,9 +172,9 @@ fun SubmitAnApplicationScreen(navController: NavController) {
 
     if (showDialog) {
         AlertDialog(
-            onDismissRequest = { },
+            onDismissRequest = { showDialog = false },
             confirmButton = {
-                TextButton(onClick = { }) {
+                TextButton(onClick = { showDialog = false }) {
                     Text("Понятно")
                 }
             },
@@ -232,7 +233,19 @@ fun SubmitAnApplicationScreen(navController: NavController) {
             items(filteredSections) { section ->
                 ServiceSectionItem(
                     section = section,
-                    onLinkClicked = {  }
+                    onLinkClicked = { link ->
+                        when {
+                            link.isExternal || link.route.startsWith("http") ->
+                                uriHandler.openUri(link.route)
+
+                            link.route.startsWith("applications/") ->
+                                navController.navigate(
+                                    "applications/${link.route.substringAfterLast('/')}"
+                                )
+
+                            else -> showDialog = true
+                        }
+                    }
                 )
             }
             item {

@@ -163,11 +163,7 @@ fun EPolitechTheme(
 ) {
     val context = LocalContext.current
 
-    val isDark = when (themeConfig) {
-        ThemeConfig.SYSTEM -> isSystemInDarkTheme()
-        ThemeConfig.LIGHT -> false
-        ThemeConfig.DARK -> true
-    }
+    val isDark = themeConfig.isDark(isSystemInDarkTheme())
 
     val useDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && colorConfig == ColorConfig.DEFAULT
 
@@ -237,5 +233,12 @@ fun ColorScheme.switch() = copy(
     onErrorContainer = animateColor(onErrorContainer),
     outline = animateColor(outline),
     outlineVariant = animateColor(outlineVariant),
-    scrim = animateColor(scrim)
+    scrim = animateColor(scrim),
+    surfaceBright = animateColor(surfaceBright),
+    surfaceDim = animateColor(surfaceDim),
+    surfaceContainer = animateColor(surfaceContainer),
+    surfaceContainerHigh = animateColor(surfaceContainerHigh),
+    surfaceContainerHighest = animateColor(surfaceContainerHighest),
+    surfaceContainerLow = animateColor(surfaceContainerLow),
+    surfaceContainerLowest = animateColor(surfaceContainerLowest)
 )

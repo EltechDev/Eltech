@@ -17,7 +17,10 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.work.*
 import coil.imageLoader
 import coil.request.ImageRequest
-import com.rozetka.domain.util.StringObject.ApiToken
+import com.rozetka.data.SecureStorage
+import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.CancellationException
+import java.security.MessageDigest
 import com.rozetka.epolitech.MainActivity
 import com.rozetka.epolitech.R
 import com.rozetka.network.MospolytechMethods
@@ -43,57 +46,50 @@ class MessagePollingWorker(
         const val ACTION_REPLY = "com.rozetka.epolitech.ACTION_REPLY"
 
         fun schedule(context: Context) {
-            val request = OneTimeWorkRequestBuilder<MessagePollingWorker>()
-                .setInitialDelay(5, TimeUnit.MINUTES)
-                .addTag(WORK_NAME)
+            val manager = WorkManager.getInstance(context)
+            manager.cancelUniqueWork(WORK_NAME)
+            if (!SecureStorage(context).getChatNotificationState()) {
+                manager.cancelUniqueWork("message_polling_v2")
+                return
+            }
+            val request = PeriodicWorkRequestBuilder<MessagePollingWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                WORK_NAME,
-                ExistingWorkPolicy.KEEP,
-                request
-            )
+            manager.enqueueUniquePeriodicWork("message_polling_v2", ExistingPeriodicWorkPolicy.KEEP, request)
         }
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        if (ApiToken.isEmpty()) {
-            return@withContext Result.success()
-        }
-
+        val storage = SecureStorage(context)
+        if (!storage.getChatNotificationState() || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return@withContext Result.success()
+        val token = storage.getToken()?.takeIf { it.isNotBlank() } ?: return@withContext Result.success()
         try {
             createNotificationChannels()
-            val messages = try {
-                repository.getMsgDialogues(ApiToken)
-            } catch (e: Exception) {
-                schedule(context) // Планируем следующий опрос даже при ошибке сети
-                return@withContext Result.success()
-            }
-
-            if (messages.isNotEmpty()) {
-                val latestMessage = messages.first()
-                val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                val lastSavedMsgId = prefs.getString("last_message_id", null)
-
-                if (lastSavedMsgId != latestMessage.id) {
-                    val opponentName = latestMessage.opponent.name ?: "Пользователь"
-                    val avatarBitmap = fetchAvatar(latestMessage.opponent.avatar, opponentName)
-
-                    showNewMessageNotification(
-                        title = opponentName,
-                        text = latestMessage.lastmessage.text ?: "Вложение",
-                        avatarBitmap = avatarBitmap,
-                        msgId = latestMessage.id.hashCode(),
-                        dialogId = latestMessage.id
-                    )
-
-                    prefs.edit().putString("last_message_id", latestMessage.id).apply()
+            if (Build.VERSION.SDK_INT >= 26 && notificationManager.getNotificationChannel(ALERT_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return@withContext Result.success()
+            val messages = repository.getMsgDialogues(token)
+            fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+            val account = digest(token)
+            val prefs = context.getSharedPreferences("message_notifications_v2", Context.MODE_PRIVATE)
+            for (dialog in messages) {
+                if (isStopped || storage.getToken() != token || !storage.getChatNotificationState()) break
+                val message = dialog.lastmessage
+                val key = account + ":" + dialog.id
+                val fingerprint = digest(message.datetime + message.from + message.text + message.files.toString())
+                if (prefs.getString(key, null) == fingerprint) continue
+                if (message.from != "you" && !message.readed) {
+                    val name = dialog.opponent.name ?: "Пользователь"
+                    val avatar = fetchAvatar(dialog.opponent.avatar, name)
+                    if (storage.getToken() != token || !storage.getChatNotificationState()) break
+                    showNewMessageNotification(name, message.text.ifBlank { "Вложение" }, avatar, key.hashCode(), dialog.id)
                 }
+                prefs.edit().putString(key, fingerprint).apply()
             }
-
-            schedule(context)
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e("MessageWorker", e.message.toString())
+            Log.e("MessageWorker", "Polling failed", e)
             Result.retry()
         }
     }
@@ -115,7 +111,7 @@ class MessagePollingWorker(
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val colors = listOf("#EF5350", "#66BB6A", "#42A5F5", "#FFCA28", "#AB47BC", "#26A69A")
-        paint.color = Color.parseColor(colors[abs(name.hashCode()) % colors.size])
+        paint.color = Color.parseColor(colors[(name.hashCode() and Int.MAX_VALUE) % colors.size])
         canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
         paint.color = Color.WHITE
         paint.textSize = 70f
@@ -146,6 +142,7 @@ class MessagePollingWorker(
             action = ACTION_REPLY
             putExtra("dialog_id", dialogId)
             putExtra("notif_id", msgId)
+            putExtra("account_key", notificationAccountKey(SecureStorage(context).getToken().orEmpty()))
         }
 
         val replyPI = PendingIntent.getBroadcast(
@@ -162,6 +159,7 @@ class MessagePollingWorker(
             .setContentIntent(mainPI)
             .addAction(replyAction)
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
 

@@ -1,10 +1,16 @@
 package com.rozetka.presentation.ui.dialog
 
+import android.app.Application
+import com.rozetka.data.ChatCache
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rozetka.domain.util.StringObject
 import com.rozetka.model.MessageDialogItem
 import com.rozetka.network.MospolytechMethods
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +32,7 @@ data class PendingMessage(
 )
 
 class DialogViewModel(
-    private val repository: MospolytechMethods
+    private val repository: MospolytechMethods, application: Application
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<DialogUiState>(DialogUiState.Loading)
@@ -35,15 +41,26 @@ class DialogViewModel(
     private val _pendingMessages = MutableStateFlow<List<PendingMessage>>(emptyList())
     val pendingMessages: StateFlow<List<PendingMessage>> = _pendingMessages.asStateFlow()
 
+    private val cache = ChatCache(application)
+    private val accountToken = StringObject.ApiToken
+    private val loadMutex = Mutex()
+    private var activeUserId: String? = null
     private var pollingJob: Job? = null
 
     fun startPolling(userId: String) {
         pollingJob?.cancel()
+        if (activeUserId != userId) {
+            activeUserId = userId
+            _uiState.value = DialogUiState.Loading
+        }
         pollingJob = viewModelScope.launch {
-            loadMessages(userId, isSilent = false)
+            cache.readDialog(accountToken, userId)?.let { saved ->
+                _uiState.value = DialogUiState.Success(saved)
+            }
+            refreshMessages(userId)
             while (isActive) {
                 delay(5000)
-                loadMessages(userId, isSilent = true)
+                refreshMessages(userId)
             }
         }
     }
@@ -59,10 +76,10 @@ class DialogViewModel(
             try {
                 repository.sendMessageNoFiles(
                     toDialog = userId,
-                    token = StringObject.ApiToken,
+                    token = accountToken,
                     newMessage = text
                 )
-                loadMessages(userId, isSilent = true)
+                refreshMessages(userId)
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {
@@ -73,6 +90,7 @@ class DialogViewModel(
 
     fun sendFiles(files: List<File>, userId: String, messageText: String) {
         if (files.isEmpty()) return
+        if (files.any { isUnsupportedChatVideo(it.name) }) return
 
         val pendingId = UUID.randomUUID().toString()
         val timestamp = LocalDateTime.now().format(DateTimeFormatter.ISO_DATE_TIME)
@@ -82,11 +100,11 @@ class DialogViewModel(
             try {
                 repository.sendMessageWithFiles(
                     toDialog = userId,
-                    token = StringObject.ApiToken,
+                    token = accountToken,
                     message = messageText,
                     files = files
                 )
-                loadMessages(userId, isSilent = true)
+                refreshMessages(userId)
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {
@@ -96,24 +114,21 @@ class DialogViewModel(
     }
 
     fun loadMessages(userId: String, isSilent: Boolean = false) {
-        viewModelScope.launch {
-            if (!isSilent && _uiState.value !is DialogUiState.Success) {
-                _uiState.value = DialogUiState.Loading
-            }
+        viewModelScope.launch { refreshMessages(userId) }
+    }
 
-            try {
-                val messages = repository.getDialogByID(StringObject.ApiToken, userId)
-                _uiState.value = DialogUiState.Success(messages)
-            } catch (e: Exception) {
-                if (!isSilent) {
-                    _uiState.value = DialogUiState.Error(
-                        e.message ?: "Неизвестная ошибка загрузки диалога."
-                    )
-                }
+    private suspend fun refreshMessages(userId: String) = loadMutex.withLock {
+        try {
+            val messages = repository.getDialogByID(accountToken, userId)
+            if (activeUserId == userId) _uiState.value = DialogUiState.Success(messages)
+            cache.writeDialog(accountToken, userId, messages)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            if (activeUserId == userId && _uiState.value !is DialogUiState.Success) {
+                _uiState.value = DialogUiState.Error(e.toUserMessage())
             }
         }
     }
-
     override fun onCleared() {
         super.onCleared()
         pollingJob?.cancel()

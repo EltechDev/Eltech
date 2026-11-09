@@ -6,13 +6,20 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import android.net.Uri
+import androidx.compose.runtime.LaunchedEffect
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -25,12 +32,29 @@ import com.rozetka.presentation.navigation.bottomNavItems
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
 fun MainScreen(
-    windowSizeClass: WindowSizeClass
+    windowSizeClass: WindowSizeClass,
+    openWidgetSchedule: Boolean = false,
+    onWidgetScheduleOpened: () -> Unit = {}
 ) {
     val navController = rememberNavController()
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    LaunchedEffect(openWidgetSchedule, navBackStackEntry) {
+        if (openWidgetSchedule && navBackStackEntry != null) {
+            val route = when {
+                StringObject.groupName.isBlank() -> Screen.GuestGroupInput.route
+                StringObject.isGuest -> Screen.ScheduleLink.route + "/${Uri.encode(StringObject.groupName)}"
+                else -> Screen.Schedule.route
+            }
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+            onWidgetScheduleOpened()
+        }
+    }
+
 
     val currentScreen = allScreens.find { screen ->
         currentDestination?.route?.startsWith(screen.route.substringBefore("/")) == true
@@ -99,10 +123,13 @@ private fun PhoneLayout(
                 }
             }
         }
-    ) {
+    ) { contentPadding ->
+        val paymentPadding = PaddingValues(
+            bottom = if (currentScreen == Screen.Payment) contentPadding.calculateBottomPadding() else 0.dp
+        )
         AppNavHost(
             navController = navController,
-            modifier = Modifier,
+            modifier = Modifier.padding(paymentPadding).consumeWindowInsets(paymentPadding),
             windowSizeClass = windowSizeClass
         )
     }
@@ -167,10 +194,13 @@ private fun TabletLayout(
                     }
                 }
             }
-        ) {
+        ) { contentPadding ->
+            val paymentPadding = PaddingValues(
+                bottom = if (currentScreen == Screen.Payment) contentPadding.calculateBottomPadding() else 0.dp
+            )
             AppNavHost(
                 navController = navController,
-                modifier = Modifier,
+                modifier = Modifier.padding(paymentPadding).consumeWindowInsets(paymentPadding),
                 windowSizeClass = windowSizeClass
             )
         }

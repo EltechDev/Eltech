@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -32,6 +31,11 @@ android {
     kotlin {
         jvmToolchain(25)
     }
+
+    // Юнит-тесты маппера ошибок вызывают android.util.Log — без этого он бросает «not mocked».
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -50,4 +54,5 @@ dependencies {
     implementation(libs.ktor.client.content.encoder)
     implementation(libs.koin.android)
     testImplementation(libs.junit)
+    testImplementation(libs.ktor.client.mock)
 }

@@ -10,6 +10,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.rozetka.presentation.navigation.stackEnterTransition
+import com.rozetka.presentation.navigation.stackExitTransition
+import com.rozetka.presentation.navigation.stackPopEnterTransition
+import com.rozetka.presentation.navigation.stackPopExitTransition
 import com.rozetka.domain.util.StringObject
 import com.rozetka.presentation.ui.login.LoginScreen
 import com.rozetka.presentation.ui.main.MainScreen
@@ -20,14 +24,25 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun AppRoot(
     windowSizeClass: WindowSizeClass,
+    openWidgetSchedule: Boolean = false,
+    onWidgetScheduleOpened: () -> Unit = {},
     viewModel: RootViewModel = koinViewModel()
 ) {
     val startDestination by viewModel.startDestination.collectAsStateWithLifecycle()
     val navController = rememberNavController()
 
     if (startDestination.isNotEmpty()) {
-        NavHost(navController = navController, startDestination = startDestination, modifier = Modifier.background(
-            MaterialTheme.colorScheme.surface)) {
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+            enterTransition = { stackEnterTransition() },
+            exitTransition = { stackExitTransition() },
+            popEnterTransition = { stackPopEnterTransition() },
+            popExitTransition = { stackPopExitTransition() },
+            predictivePopEnterTransition = { _ -> stackPopEnterTransition() },
+            predictivePopExitTransition = { _ -> stackPopExitTransition() },
+        ) {
 
             composable(RootViewModel.LOGIN_ROUTE) {
                 showSplashScreen.value = false
@@ -46,7 +61,9 @@ fun AppRoot(
             composable(RootViewModel.MAIN_ROUTE) {
                 showSplashScreen.value = false
                 MainScreen(
-                    windowSizeClass = windowSizeClass
+                    windowSizeClass = windowSizeClass,
+                    openWidgetSchedule = openWidgetSchedule,
+                    onWidgetScheduleOpened = onWidgetScheduleOpened
                 )
             }
         }

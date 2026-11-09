@@ -43,6 +43,7 @@ fun ProfileScreen(
     profileViewModel: ProfileViewModel = koinViewModel()
 ) {
     val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
+    val groupChatLink by profileViewModel.groupChatLink.collectAsStateWithLifecycle()
 
     androidx.compose.runtime.LaunchedEffect(com.rozetka.domain.util.StringObject.ApiToken) {
         profileViewModel.getProfile()
@@ -52,6 +53,7 @@ fun ProfileScreen(
         is ProfileUiState.Loading -> LoadingState()
         is ProfileUiState.Success -> ProfileSuccessState(
             state = state,
+            groupChatLink = groupChatLink,
             navController = navController
         )
         is ProfileUiState.Error -> ExpressiveErrorState(
@@ -66,6 +68,7 @@ fun ProfileScreen(
 @Composable
 private fun ProfileSuccessState(
     state: ProfileUiState.Success,
+    groupChatLink: String?,
     navController: NavHostController,
 ) {
     Scaffold(
@@ -82,7 +85,8 @@ private fun ProfileSuccessState(
                 .fillMaxSize()
                 .padding(top = contentPadding.calculateTopPadding()),
             navController = navController,
-            data = state.data
+            data = state.data,
+            groupChatLink = groupChatLink
         )
     }
 }
@@ -92,6 +96,7 @@ private fun StudentDataLayout(
     modifier: Modifier = Modifier,
     navController: NavHostController,
     data: User,
+    groupChatLink: String?,
 ) {
     StringObject.avatar = data.avatar
 
@@ -133,6 +138,7 @@ private fun StudentDataLayout(
                         .weight(0.6f)
                         .verticalScroll(rememberScrollState())
                 ) {
+                    GroupChatCard(groupChatLink)
                     CategoryListContent(
                         onPayment,
                         onAcademic,
@@ -162,6 +168,7 @@ private fun StudentDataLayout(
 
                 Spacer(Modifier.height(24.dp))
 
+                GroupChatCard(groupChatLink)
                 CategoryListContent(
                     onPayment,
                     onAcademic,

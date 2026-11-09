@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accounts">Accounts</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_schedule">Schedule</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_accounts_expanded">Expanded</string>
+    <string name="settings_accounts_collapsed">Collapsed</string>
+    <string name="settings_collapse_accounts">Collapse accounts</string>
+    <string name="settings_expand_accounts">Switch account</string>
+    <string name="settings_add_account">Add account</string>
+    <string name="settings_study_account">Study account</string>
+    <string name="settings_navigation">Navigation bar</string>
+    <string name="settings_navigation_experimental">Experimental</string>
+    <string name="settings_navigation_traditional">Traditional</string>
+    <string name="settings_icon_symbol">Symbol</string>
+    <string name="settings_icon_background">Background color</string>
+    <string name="settings_moodle_title">Moodle account</string>
+    <string name="settings_loading">Loading…</string>
+    <string name="settings_connected">Connected</string>
+    <string name="settings_not_connected">Not connected</string>
+    <string name="settings_account_load_failed">Unable to load account</string>
+    <string name="settings_moodle_no_email">Moodle did not provide an account email</string>
+    <string name="settings_disconnect_account">Disconnect account</string>
+    <string name="settings_account_not_connected">Account not connected</string>
+    <string name="settings_retry">Retry</string>
+    <string name="settings_moodle_disconnect_title">Disconnect Moodle?</string>
+    <string name="settings_moodle_disconnect_message">The connection will be removed from the app. Sign in again to access courses.</string>
+    <string name="settings_disconnect">Disconnect</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_moodle_collapse">Collapse Moodle</string>
+    <string name="settings_moodle_expand">Moodle account settings</string>
+</resources>

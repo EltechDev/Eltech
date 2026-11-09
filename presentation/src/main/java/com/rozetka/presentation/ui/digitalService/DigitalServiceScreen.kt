@@ -9,8 +9,11 @@ import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +21,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialShapes.Companion.Clover8Leaf
+import androidx.compose.material3.MaterialShapes.Companion.Cookie6Sided
 import androidx.compose.material3.MaterialShapes.Companion.Cookie9Sided
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -58,12 +64,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,7 +84,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.AnnotatedString
@@ -101,6 +113,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -109,24 +122,21 @@ import java.net.URL
 @Composable
 fun DigitalServiceScreen(
     navController: NavController,
+    windowSizeClass: WindowWidthSizeClass = WindowWidthSizeClass.Compact,
     viewModel: DigitalServiceViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val scrollBehavior =
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-
     var selectedRequest by remember { mutableStateOf<DigitalServiceModelItem?>(null) }
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
 
+    val isTablet = windowSizeClass != WindowWidthSizeClass.Compact ||
+            LocalConfiguration.current.screenWidthDp >= 600
 
     Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize(),
         topBar = {
-            LargeTopAppBar(
-                scrollBehavior = scrollBehavior,
+            TopAppBar(
                 title = {
                     Text(
                         stringResource(R.string.digital_services),
@@ -140,73 +150,192 @@ fun DigitalServiceScreen(
                             contentDescription = stringResource(R.string.back)
                         )
                     }
-
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface
-
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         }
     ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    top = paddingValues.calculateTopPadding(),
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            when (val state = uiState) {
-                is DigitalServiceUiState.Loading -> LoadingState()
-                is DigitalServiceUiState.Success -> {
-                    DigitalServiceSuccessState(
-                        requests = state.requests,
-                        onItemClick = { request ->
-                            selectedRequest = request
+        if (isTablet) {
+            var listPanelWidthDp by remember { mutableStateOf(320.dp) }
+            val density = LocalDensity.current
+            var totalWidthPx by remember { mutableFloatStateOf(0f) }
+            var isDragging by remember { mutableStateOf(false) }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = paddingValues.calculateTopPadding())
+                    .onGloballyPositioned { totalWidthPx = it.size.width.toFloat() }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(listPanelWidthDp)
+                        .fillMaxHeight()
+                ) {
+                    when (val state = uiState) {
+                        is DigitalServiceUiState.Loading -> LoadingState()
+                        is DigitalServiceUiState.Success -> {
+                            DigitalServiceSuccessState(
+                                requests = state.requests,
+                                selectedRequestId = selectedRequest?.id,
+                                onItemClick = { request ->
+                                    selectedRequest = request
+                                }
+                            )
                         }
+                        is DigitalServiceUiState.Error -> ExpressiveErrorState(
+                            message = state.message,
+                            onUpdate = { viewModel.loadAppRequests() }
+                        )
+                    }
+                    
+                    ExtendedFloatingActionButton(
+                        onClick = { navController.navigate(Screen.SubmitAnApplication.route) },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = if (isTablet) 0.dp else UiSize().getNavBarPaddingSize() + 16.dp)
+                            .navigationBarsPadding(),
+                        icon = {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.create_new_request_fab)
+                            )
+                        },
+                        text = { Text(text = stringResource(R.string.apply_now)) },
                     )
                 }
 
-                is DigitalServiceUiState.Error -> ExpressiveErrorState(
-                    message = state.message,
-                    onUpdate = { viewModel.loadAppRequests() }
+                val dividerColor by animateColorAsState(
+                    targetValue = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    label = "dividerColor"
                 )
-            }
-            ExtendedFloatingActionButton(
-                onClick = { navController.navigate(Screen.SubmitAnApplication.route) },
-                modifier = Modifier
-                    .align(
-                        Alignment.BottomEnd
-                    )
-                    .padding(end = 16.dp, bottom = UiSize().getNavBarPaddingSize() + 16.dp),
-                icon = {
-                    Icon(
-                        Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.create_new_request_fab)
-                    )
-                },
-                text = { Text(text = stringResource(R.string.apply_now)) },
-            )
 
-            if (selectedRequest != null) {
-                ModalBottomSheet(
-                    onDismissRequest = { selectedRequest = null },
-                    sheetState = sheetState
-                ) {
-                    RequestDetailsSheetContent(
-                        request = selectedRequest!!,
-                        onDismiss = {
-                            scope.launch { sheetState.hide() }.invokeOnCompletion {
-                                if (!sheetState.isVisible) {
-                                    selectedRequest = null
+                val indicatorWidth by animateDpAsState(
+                    targetValue = if (isDragging) 8.dp else 4.dp,
+                    label = "indicatorWidth"
+                )
+
+                val indicatorHeight by animateDpAsState(
+                    targetValue = if (isDragging) 56.dp else 48.dp,
+                    label = "indicatorHeight"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(32.dp)
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { isDragging = true },
+                                onDragEnd = { isDragging = false },
+                                onDragCancel = { isDragging = false }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                with(density) {
+                                    val currentWidthPx = listPanelWidthDp.toPx()
+                                    val newWidthPx = currentWidthPx + dragAmount
+                                    val minWidthPx = 280.dp.toPx()
+                                    val maxWidthPx = if (totalWidthPx > 0f) totalWidthPx * 0.5f else 500.dp.toPx()
+
+                                    if (newWidthPx in minWidthPx..maxWidthPx) {
+                                        listPanelWidthDp = newWidthPx.toDp()
+                                    }
                                 }
                             }
-                        }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(indicatorWidth)
+                            .height(indicatorHeight)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(dividerColor)
                     )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(end = 16.dp, top = 0.dp, bottom = 16.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer
+                    ) {
+                        if (selectedRequest != null) {
+                            RequestDetailsSheetContent(
+                                request = selectedRequest!!,
+                                isTabletMode = true,
+                                onDismiss = { selectedRequest = null }
+                            )
+                        } else {
+                            TabletEmptyDetailState()
+                        }
+                    }
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = paddingValues.calculateTopPadding()),
+                contentAlignment = Alignment.Center
+            ) {
+                when (val state = uiState) {
+                    is DigitalServiceUiState.Loading -> LoadingState()
+                    is DigitalServiceUiState.Success -> {
+                        DigitalServiceSuccessState(
+                            requests = state.requests,
+                            selectedRequestId = selectedRequest?.id,
+                            onItemClick = { request ->
+                                selectedRequest = request
+                            }
+                        )
+                    }
+                    is DigitalServiceUiState.Error -> ExpressiveErrorState(
+                        message = state.message,
+                        onUpdate = { viewModel.loadAppRequests() }
+                    )
+                }
+                
+                ExtendedFloatingActionButton(
+                    onClick = { navController.navigate(Screen.SubmitAnApplication.route) },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = UiSize().getNavBarPaddingSize() + 16.dp),
+                    icon = {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.create_new_request_fab)
+                        )
+                    },
+                    text = { Text(text = stringResource(R.string.apply_now)) },
+                )
+
+                if (selectedRequest != null) {
+                    ModalBottomSheet(
+                        onDismissRequest = { selectedRequest = null },
+                        sheetState = sheetState
+                    ) {
+                        RequestDetailsSheetContent(
+                            request = selectedRequest!!,
+                            isTabletMode = false,
+                            onDismiss = {
+                                scope.launch { sheetState.hide() }.invokeOnCompletion {
+                                    if (!sheetState.isVisible) {
+                                        selectedRequest = null
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -216,6 +345,7 @@ fun DigitalServiceScreen(
 @Composable
 private fun DigitalServiceSuccessState(
     requests: List<DigitalServiceModelItem>,
+    selectedRequestId: String?,
     onItemClick: (DigitalServiceModelItem) -> Unit
 ) {
     if (requests.isEmpty()) {
@@ -234,10 +364,56 @@ private fun DigitalServiceSuccessState(
             items(requests.reversed(), key = { it.id }) { request ->
                 RequestItem(
                     request = request,
+                    isSelected = selectedRequestId == request.id,
                     onClick = { onItemClick(request) }
                 )
             }
             item { Spacer(Modifier.height(UiSize().getNavBarPaddingSize())) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TabletEmptyDetailState() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(32.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(100.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                        Cookie6Sided.toShape()
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.InsertDriveFile,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.select_digital_service_request),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.select_digital_service_request_prompt),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -247,15 +423,13 @@ private fun DigitalServiceSuccessState(
 @Composable
 private fun RequestDetailsSheetContent(
     request: DigitalServiceModelItem,
+    isTabletMode: Boolean,
     onDismiss: () -> Unit
 ) {
-
-
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
-
-            .padding(bottom = getNavigationBarHeightDp()),
+            .padding(bottom = if (isTabletMode) 16.dp else getNavigationBarHeightDp()),
         contentPadding = PaddingValues(16.dp)
     ) {
         item {
@@ -300,18 +474,17 @@ private fun RequestDetailsSheetContent(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.align(Alignment.CenterVertically),
                     fontWeight = FontWeight.Bold
-
                 )
                 Spacer(Modifier.weight(0.5f))
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.close)
-                    )
+                if (!isTabletMode) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.close)
+                        )
+                    }
                 }
-
             }
-
         }
 
         item {
@@ -324,7 +497,7 @@ private fun RequestDetailsSheetContent(
                     bottomStart = 8.dp
                 ),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -337,13 +510,12 @@ private fun RequestDetailsSheetContent(
 
         item { Spacer(Modifier.height(2.dp)) }
 
-
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
             ) {
                 val annotatedText = remember(request.description) {
@@ -366,14 +538,13 @@ private fun RequestDetailsSheetContent(
                     Text(
                         text = annotatedText.text.ifEmpty { stringResource(R.string.no_description) },
                         style = MaterialTheme.typography.bodyMedium,
-
-                        )
+                    )
                 }
             }
         }
 
         item { Spacer(Modifier.height(2.dp)) }
-        item { }
+        
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -381,10 +552,9 @@ private fun RequestDetailsSheetContent(
                     bottomEnd = 28.dp,
                     bottomStart = 28.dp,
                     topEnd = 8.dp, topStart = 8.dp
-
                 ),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -429,7 +599,6 @@ private fun RequestDetailsSheetContent(
                 FileLinkItem(name = file.name, url = file.url)
             }
         }
-
     }
 }
 
@@ -447,7 +616,7 @@ private fun FileLinkItem(name: String, url: String) {
         else -> ImageVector.vectorResource(R.drawable.document_outline_28)
     }
 
-    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Box(modifier = Modifier.padding(horizontal = 0.dp, vertical = 4.dp)) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -474,7 +643,7 @@ private fun FileLinkItem(name: String, url: String) {
                         }
                     )
                 },
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
+            color = MaterialTheme.colorScheme.surfaceContainerHighest
         ) {
             Row(
                 modifier = Modifier.padding(12.dp),
@@ -530,28 +699,21 @@ private fun FileLinkItem(name: String, url: String) {
             onDismissRequest = { showFileMenu = false },
             modifier = Modifier.background(MaterialTheme.colorScheme.surface)
         ) {
-            DropdownMenu(
-                expanded = showFileMenu,
-                onDismissRequest = { showFileMenu = false }
-            ) {
-                DropdownMenuItem(
-                    text = {
-                        Text(stringResource(R.string.action_share))
-                    },
-                    onClick = {
-                        showFileMenu = false
-                        shareFile(context, url, name, coroutineScope)
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = stringResource(R.string.action_share)
-
-                        )
-                    }
-                )
-            }
-
+            DropdownMenuItem(
+                text = {
+                    Text(stringResource(R.string.action_share))
+                },
+                onClick = {
+                    showFileMenu = false
+                    shareFile(context, url, name, coroutineScope)
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = stringResource(R.string.action_share)
+                    )
+                }
+            )
         }
     }
 }
@@ -655,7 +817,7 @@ private fun downloadAndOpenFile(
     }
 }
 
-private fun openFileWithIntent(context: Context, file: java.io.File, fallbackUrl: String) {
+private fun openFileWithIntent(context: Context, file: File, fallbackUrl: String) {
     try {
         val uri = FileProvider.getUriForFile(
             context,
@@ -695,11 +857,11 @@ private fun getStatusLabel(status: String): String {
     }
 }
 
-private fun getFileForUrl(context: Context, url: String, fileName: String): java.io.File {
+private fun getFileForUrl(context: Context, url: String, fileName: String): File {
     val hash = url.hashCode().toString(16)
-    val dir = java.io.File(context.cacheDir, "digital_service_files/$hash")
+    val dir = File(context.cacheDir, "digital_service_files/$hash")
     if (!dir.exists()) dir.mkdirs()
-    return java.io.File(dir, fileName)
+    return File(dir, fileName)
 }
 
 @Composable

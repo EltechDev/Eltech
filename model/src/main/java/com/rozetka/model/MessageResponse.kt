@@ -6,8 +6,14 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class MessageResponse(
     @SerialName("result")
-    val result: String,
+    val result: String = "",
 
     @SerialName("id")
-    val id: String
+    val id: String = "",
+
+    @SerialName("error_text")
+    val errorText: String? = null,
+
+    @SerialName("request_code")
+    val requestCode: String? = null,
 )

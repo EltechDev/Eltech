@@ -7,6 +7,7 @@ import com.rozetka.domain.repository.DigitalServiceRepository
 import com.rozetka.domain.util.StringObject
 import com.rozetka.model.DigitalServiceModelItem
 import com.rozetka.presentation.R
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,7 +42,7 @@ class DigitalServiceViewModel(
                 _uiState.value = DigitalServiceUiState.Error(
                     application.getString(
                         R.string.error_load_prefix,
-                        e.message ?: application.getString(R.string.error_unknown)
+                        e.toUserMessage()
                     )
                 )
             }

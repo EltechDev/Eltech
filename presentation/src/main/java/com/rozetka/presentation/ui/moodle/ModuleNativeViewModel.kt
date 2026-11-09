@@ -32,7 +32,7 @@ class ModuleNativeViewModel(
                 val content = repository.getModuleContentNative(session, url)
                 _uiState.value = ModuleNativeUiState.Success(content, session)
             } catch (e: Exception) {
-                _uiState.value = ModuleNativeUiState.Error("Ошибка загрузки: ${e.localizedMessage}")
+                _uiState.value = ModuleNativeUiState.Error(e.toMoodleMessage())
             }
         }
     }

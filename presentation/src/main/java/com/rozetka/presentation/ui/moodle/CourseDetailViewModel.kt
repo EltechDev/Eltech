@@ -28,8 +28,12 @@ class CourseDetailViewModel(
         loadCourseDetail()
     }
 
+    fun retry() = loadCourseDetail()
+
     private fun loadCourseDetail() {
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
+            _uiState.value = CourseDetailUiState.Error(error.toMoodleMessage())
+        }) {
             _uiState.value = CourseDetailUiState.Loading
             val result = repository.getCourseDetail(moodleSession, courseId)
             if (result.isNotEmpty()) {

@@ -20,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import com.rozetka.data.SecureStorage
+import androidx.core.app.NotificationManagerCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -30,6 +33,8 @@ class LessonNotificationService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
     private lateinit var notificationManager: NotificationManager
     private lateinit var appContext: Context
+
+    private var updateJob: Job? = null
 
     private var lessonName: String = "Lesson"
     private var lessonTime: String = ""
@@ -63,6 +68,13 @@ class LessonNotificationService : Service() {
             return START_NOT_STICKY
         }
 
+        updateJob?.cancel()
+        if (intent == null || !SecureStorage(this).getScheduleNotificationState() || !NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            startForegroundServiceCompat(createErrorNotification("Уведомления отключены"))
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         lessonName = intent?.getStringExtra(EXTRA_LESSSON_NAME) ?: "Lesson"
         lessonTime = intent?.getStringExtra(EXTRA_LESSSON_TIME) ?: ""
         lessonAuditory = intent?.getStringExtra(EXTRA_LESSSON_AUDITORY) ?: ""
@@ -87,7 +99,7 @@ class LessonNotificationService : Service() {
             }
             currentTime < lessonStartTimeMillis -> {
                 startForegroundServiceCompat(createNotStartedNotification())
-                serviceScope.launch {
+                updateJob = serviceScope.launch {
                     delay(lessonStartTimeMillis - currentTime)
                     if (serviceJob.isActive) startProgressLoop()
                 }
@@ -97,7 +109,7 @@ class LessonNotificationService : Service() {
             }
         }
 
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startProgressLoop() {
@@ -107,7 +119,7 @@ class LessonNotificationService : Service() {
 
         startForegroundServiceCompat(createProgressNotification(initialElapsedMinutes, totalDurationMinutes))
 
-        serviceScope.launch {
+        updateJob = serviceScope.launch {
             delay(UPDATE_INTERVAL_MS - (initialElapsedMillis % 60000))
 
             while (System.currentTimeMillis() < lessonEndTimeMillis && serviceJob.isActive) {
@@ -153,7 +165,7 @@ class LessonNotificationService : Service() {
                 .setProgressEndIcon(IconCompat.createWithResource(appContext, R.drawable.case_minimalistic))
                 .setProgressStartIcon(IconCompat.createWithResource(appContext, R.drawable.notebook_minimalistic))
                 .setProgressTrackerIcon(IconCompat.createWithResource(appContext, R.drawable.user))
-                .setProgress(90 - minutesLeft)
+                .setProgress((elapsedMinutes * 100 / totalMinutes).coerceIn(0, 100))
         )
 
         return builder.build()
@@ -192,6 +204,7 @@ class LessonNotificationService : Service() {
     private fun createFinishedNotification(): Notification {
         return createBaseNotificationBuilder()
             .setContentTitle("Пара завершена: $lessonName")
+            .setTimeoutAfter(60_000L)
             .setContentText("$lessonTime | $lessonAuditory")
             .setOngoing(false)
             .setOnlyAlertOnce(false)
@@ -212,13 +225,15 @@ class LessonNotificationService : Service() {
 
     private fun createBaseNotificationBuilder(): NotificationCompat.Builder {
         val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingIntent = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.square_academic_cap_2)
             .setContentIntent(pendingIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setTimeoutAfter((lessonEndTimeMillis - System.currentTimeMillis()).coerceAtLeast(1L))
     }
 
     private fun createStopAction(): NotificationCompat.Action {

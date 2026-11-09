@@ -16,6 +16,7 @@ import com.rozetka.model.PhysEdClass
 import com.rozetka.model.PhysEdLocation
 import com.rozetka.model.PhysEdSubscribedClass
 import com.rozetka.model.PhysEdTimeSlot
+import com.rozetka.network.ext.toUserMessage
 
 sealed interface PhysEdScheduleUiState {
     data class Success(val data: PhysEdScheduleResponse) : PhysEdScheduleUiState
@@ -99,7 +100,7 @@ class PhysEdScheduleViewModel(
                 _uiState.value = PhysEdScheduleUiState.Error(
                     application.getString(
                         R.string.error_load_prefix,
-                        e.message ?: application.getString(R.string.error_unknown)
+                        e.toUserMessage()
                     )
                 )
             }

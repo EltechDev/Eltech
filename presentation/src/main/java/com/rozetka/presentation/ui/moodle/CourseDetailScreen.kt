@@ -27,6 +27,7 @@ import com.rozetka.model.CourseSection
 import com.rozetka.model.ModuleType
 import com.rozetka.presentation.ui.pay.LoadingState
 import com.rozetka.presentation.util.getNavigationBarHeightDp
+import com.rozetka.presentation.util.ExpressiveErrorState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,11 +50,11 @@ fun CourseDetailScreen(
             )
         }
     ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             when (val state = uiState) {
                 is CourseDetailUiState.Loading -> LoadingState()
                 is CourseDetailUiState.Success -> CourseContentList(state.sections)
-                is CourseDetailUiState.Error -> Text(state.message, modifier = Modifier.align(Alignment.Center))
+                is CourseDetailUiState.Error -> ExpressiveErrorState(state.message, onUpdate = { viewModel.retry() })
             }
         }
     }
@@ -63,7 +64,7 @@ fun CourseDetailScreen(
 private fun CourseContentList(sections: List<CourseSection>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = getNavigationBarHeightDp() + 80.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         items(sections) { section ->
@@ -82,7 +83,6 @@ private fun CourseContentList(sections: List<CourseSection>) {
                 }
             }
         }
-        item { Spacer(Modifier.height(getNavigationBarHeightDp() + 80.dp)) }
     }
 }
 

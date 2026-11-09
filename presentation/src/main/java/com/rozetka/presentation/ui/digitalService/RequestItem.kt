@@ -34,10 +34,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rozetka.model.DigitalServiceModelItem
 import com.rozetka.presentation.util.formatSimpleDateTime
+import androidx.compose.foundation.BorderStroke
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun RequestItem(request: DigitalServiceModelItem, onClick: () -> Unit) {
+fun RequestItem(
+    request: DigitalServiceModelItem,
+    isSelected: Boolean = false,
+    onClick: () -> Unit
+) {
+    val containerColor = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val border = if (isSelected) {
+        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    } else null
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(
@@ -45,8 +59,9 @@ fun RequestItem(request: DigitalServiceModelItem, onClick: () -> Unit) {
 
         ),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
+            containerColor = containerColor
         ),
+        border = border,
         onClick = onClick
     ) {
         val gradeShape = when (request.status) {

@@ -1,5 +1,6 @@
 package com.rozetka.presentation.ui.viewer
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -89,6 +90,8 @@ fun MediaViewer(
 ) {
     val pagerState = rememberPagerState(initialPage = startIndex) { mediaItems.size }
     var showControls by remember { mutableStateOf(true) }
+
+    BackHandler(onBack = onDismiss)
 
     LaunchedEffect(pagerState.currentPage) {
         onPageChanged?.invoke(pagerState.currentPage)

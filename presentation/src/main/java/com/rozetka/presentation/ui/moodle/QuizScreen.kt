@@ -27,6 +27,7 @@ import com.rozetka.model.QuizInfoNative
 import com.rozetka.presentation.ui.moodle.QuizUiState
 import com.rozetka.presentation.ui.moodle.QuizViewModel
 import com.rozetka.presentation.ui.pay.LoadingState
+import com.rozetka.presentation.util.ExpressiveErrorState
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,21 +76,10 @@ fun QuizScreen(
                         }
                     )
                 }
-                is QuizUiState.Error -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(state.message, color = MaterialTheme.colorScheme.error)
-                        Button(
-                            onClick = { viewModel.loadQuizInfo(quizId) },
-                            modifier = Modifier.padding(top = 16.dp)
-                        ) {
-                            Text("Повторить")
-                        }
-                    }
-                }
+                is QuizUiState.Error -> ExpressiveErrorState(
+                    message = state.message,
+                    onUpdate = { viewModel.loadQuizInfo(quizId) },
+                )
             }
         }
     }

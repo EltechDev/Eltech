@@ -12,9 +12,15 @@ import com.rozetka.presentation.ui.guestSearchGroup.GuestSearchGroupViewModel
 import com.rozetka.presentation.ui.home.HomeViewModel
 import com.rozetka.presentation.ui.login.LoginViewModel
 import com.rozetka.presentation.ui.message.MessagesViewModel
+import com.rozetka.presentation.ui.moodle.AssignmentDetailViewModel
+import com.rozetka.presentation.ui.moodle.AssignmentsViewModel
 import com.rozetka.presentation.ui.moodle.DeadlinesViewModel
+import com.rozetka.presentation.ui.moodle.DiscussionViewModel
+import com.rozetka.presentation.ui.moodle.ForumViewModel
+import com.rozetka.presentation.ui.moodle.GradesOverviewViewModel
 import com.rozetka.presentation.ui.moodle.ModuleNativeViewModel
 import com.rozetka.presentation.ui.moodle.MoodleViewModel
+import com.rozetka.presentation.ui.moodle.NotificationsViewModel
 import com.rozetka.presentation.ui.moodle.QuizViewModel
 import com.rozetka.presentation.ui.moodle.quiz.ActiveQuizViewModel
 import com.rozetka.presentation.ui.pay.PayViewModel
@@ -70,4 +76,10 @@ val presentationModule = module {
     viewModelOf(::ActiveQuizViewModel)
     viewModelOf(::DeadlinesViewModel)
     viewModelOf(::ModuleNativeViewModel)
+    viewModelOf(::AssignmentsViewModel)
+    viewModelOf(::AssignmentDetailViewModel)
+    viewModelOf(::GradesOverviewViewModel)
+    viewModelOf(::NotificationsViewModel)
+    viewModelOf(::ForumViewModel)
+    viewModelOf(::DiscussionViewModel)
 }

@@ -1,16 +1,9 @@
 package com.rozetka.presentation.navigation
 
 import android.net.Uri
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -33,15 +26,19 @@ import com.rozetka.presentation.ui.home.HomeScreen
 import com.rozetka.presentation.ui.login.LoginScreen
 import com.rozetka.presentation.ui.maps.MapsScreen
 import com.rozetka.presentation.ui.message.MessagesScreen
+import com.rozetka.presentation.ui.moodle.AssignmentDetailScreen
+import com.rozetka.presentation.ui.moodle.AssignmentsScreen
 import com.rozetka.presentation.ui.moodle.DeadlinesScreen
+import com.rozetka.presentation.ui.moodle.DiscussionScreen
+import com.rozetka.presentation.ui.moodle.ForumScreen
+import com.rozetka.presentation.ui.moodle.GradesOverviewScreen
 import com.rozetka.presentation.ui.moodle.ModuleNativeScreen
 import com.rozetka.presentation.ui.moodle.MoodleDetailScreen
 import com.rozetka.presentation.ui.moodle.MoodleScreen
+import com.rozetka.presentation.ui.moodle.NotificationsScreen
 import com.rozetka.presentation.ui.moodle.quiz.ActiveQuizScreen
 import com.rozetka.presentation.ui.moodle.quiz.QuizScreen
 import com.rozetka.presentation.ui.pay.PayScreen
-import org.koin.androidx.compose.koinViewModel
-import androidx.navigation.compose.composable
 import com.rozetka.presentation.ui.physEdJournal.PhysEdJournalScreen
 import com.rozetka.presentation.ui.physEdSchedule.PhysEdScheduleScreen
 import com.rozetka.presentation.ui.profile.ProfileScreen
@@ -49,16 +46,17 @@ import com.rozetka.presentation.ui.projectActivity.AllProjectsScreen
 import com.rozetka.presentation.ui.projectActivity.ProjectActivityScreen
 import com.rozetka.presentation.ui.scheduleLink.ScheduleLinkScreen
 import com.rozetka.presentation.ui.searchGroup.SearchGroupScreen
+import com.rozetka.presentation.ui.searchPeople.UnifiedSearchScreen
 import com.rozetka.presentation.ui.sessionSchedule.SessionScheduleScreen
 import com.rozetka.presentation.ui.settings.SettingsScreen
 import com.rozetka.presentation.ui.shedule.ScheduleScreen
 import com.rozetka.presentation.ui.studentCard.StudentCardScreen
-import com.rozetka.presentation.ui.searchPeople.UnifiedSearchScreen
 import com.rozetka.presentation.ui.students.StudentsScreen
 import com.rozetka.presentation.ui.submitanApplication.SubmitAnApplicationScreen
 import com.rozetka.presentation.ui.teacherReview.TeacherReviewScreen
 import com.rozetka.presentation.ui.teacherSchedule.TeacherScheduleScreen
 import com.rozetka.presentation.ui.teachersRaiting.TeacherRatingScreen
+import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun AppNavHost(
@@ -76,26 +74,14 @@ fun AppNavHost(
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
-        popExitTransition = {
-            scaleOut(
-                targetScale = 0.9f,
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                transformOrigin = TransformOrigin(pivotFractionX = 0.5f, pivotFractionY = 0.5f)
-            ) + fadeOut(
-                animationSpec = tween(durationMillis = 300)
-            )
-        },
-        popEnterTransition = {
-
-            scaleIn(
-                initialScale = 0.95f,
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                transformOrigin = TransformOrigin(pivotFractionX = 0.5f, pivotFractionY = 0.5f)
-            ) + fadeIn(
-                animationSpec = tween(durationMillis = 300)
-            )
-        }
+        enterTransition = { stackEnterTransition() },
+        exitTransition = { stackExitTransition() },
+        popEnterTransition = { stackPopEnterTransition() },
+        popExitTransition = { stackPopExitTransition() },
+        predictivePopEnterTransition = { _ -> stackPopEnterTransition() },
+        predictivePopExitTransition = { _ -> stackPopExitTransition() },
     ) {
+
         composable(Screen.Login.route) {
             LoginScreen(
                 onLoginSuccess = {
@@ -361,7 +347,87 @@ fun AppNavHost(
                 },
                 onDeadlinesClick = {
                     navController.navigate(Screen.MoodleDeadlines.route)
+                },
+                onAssignmentsClick = {
+                    navController.navigate(Screen.MoodleAssignments.route)
+                },
+                onGradesClick = {
+                    navController.navigate(Screen.MoodleGradesOverview.route)
+                },
+                onNotificationsClick = {
+                    navController.navigate(Screen.MoodleNotifications.route)
                 }
+            )
+        }
+        composable(Screen.MoodleAssignments.route) {
+            AssignmentsScreen(
+                onBackClick = { navController.popBackStack() },
+                onAssignmentClick = { item ->
+                    navController.navigate("moodle_assignment/${Uri.encode(item.url)}/${Uri.encode(item.name)}")
+                },
+                viewModel = koinViewModel()
+            )
+        }
+        composable(
+            route = Screen.MoodleAssignmentDetail.route,
+            arguments = listOf(
+                navArgument("assignUrl") { type = NavType.StringType },
+                navArgument("assignTitle") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            AssignmentDetailScreen(
+                assignTitle = Uri.decode(backStackEntry.arguments?.getString("assignTitle") ?: ""),
+                assignUrl = Uri.decode(backStackEntry.arguments?.getString("assignUrl") ?: ""),
+                onBackClick = { navController.popBackStack() },
+                viewModel = koinViewModel()
+            )
+        }
+        composable(Screen.MoodleGradesOverview.route) {
+            GradesOverviewScreen(
+                onBackClick = { navController.popBackStack() },
+                onCourseClick = { grade ->
+                    navController.navigate("moodle_detail/${grade.courseId}/${Uri.encode(grade.courseName)}")
+                },
+                viewModel = koinViewModel()
+            )
+        }
+        composable(Screen.MoodleNotifications.route) {
+            NotificationsScreen(
+                onBackClick = { navController.popBackStack() },
+                viewModel = koinViewModel()
+            )
+        }
+        composable(
+            route = Screen.MoodleForum.route,
+            arguments = listOf(
+                navArgument("forumId") { type = NavType.StringType },
+                navArgument("forumName") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            ForumScreen(
+                forumId = backStackEntry.arguments?.getString("forumId") ?: "",
+                forumName = Uri.decode(backStackEntry.arguments?.getString("forumName") ?: ""),
+                onBackClick = { navController.popBackStack() },
+                onDiscussionClick = { discussion ->
+                    navController.navigate(
+                        "moodle_discussion/${discussion.id}/${Uri.encode(discussion.subject)}"
+                    )
+                },
+                viewModel = koinViewModel()
+            )
+        }
+        composable(
+            route = Screen.MoodleDiscussion.route,
+            arguments = listOf(
+                navArgument("discussionId") { type = NavType.StringType },
+                navArgument("discussionTitle") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            DiscussionScreen(
+                discussionId = backStackEntry.arguments?.getString("discussionId") ?: "",
+                title = Uri.decode(backStackEntry.arguments?.getString("discussionTitle") ?: ""),
+                onBackClick = { navController.popBackStack() },
+                viewModel = koinViewModel()
             )
         }
         composable(Screen.MoodleDeadlines.route) {
@@ -386,9 +452,20 @@ fun AppNavHost(
                 onModuleClick = { module ->
                     if (module.type == ModuleType.QUIZ) {
                         navController.navigate("quiz/${module.id}/${Uri.encode(module.name)}")
+                    } else if (module.type == ModuleType.ASSIGN) {
+                        navController.navigate("moodle_assignment/${Uri.encode(module.link)}/${Uri.encode(module.name)}")
+                    } else if (module.type == ModuleType.FORUM) {
+                        navController.navigate("moodle_forum/${module.instanceId ?: module.id}/${Uri.encode(module.name)}")
                     } else if (module.link.isNotEmpty()) {
                         navController.navigate("moodle_module_native/${Uri.encode(module.link)}")
                     }
+                },
+                onAssignmentClick = { assignment ->
+                    val url = assignment.url.ifEmpty { assignment.id }
+                    navController.navigate("moodle_assignment/${Uri.encode(url)}/${Uri.encode(assignment.name)}")
+                },
+                onForumClick = { forum ->
+                    navController.navigate("moodle_forum/${forum.id}/${Uri.encode(forum.name)}")
                 }
             )
         }
@@ -431,7 +508,7 @@ fun AppNavHost(
         ) { backStackEntry ->
             val quizUrl = Uri.decode(backStackEntry.arguments?.getString("quizUrl") ?: "")
             val quizTitle = Uri.decode(backStackEntry.arguments?.getString("quizTitle") ?: "")
-            
+
             ActiveQuizScreen(
                 attemptUrl = quizUrl,
                 quizTitle = quizTitle,

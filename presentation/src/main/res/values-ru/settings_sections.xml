@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accounts">Аккаунты</string>
+    <string name="settings_appearance">Оформление</string>
+    <string name="settings_schedule">Расписание</string>
+    <string name="settings_notifications">Уведомления</string>
+    <string name="settings_accounts_expanded">Развёрнуто</string>
+    <string name="settings_accounts_collapsed">Свёрнуто</string>
+    <string name="settings_collapse_accounts">Свернуть аккаунты</string>
+    <string name="settings_expand_accounts">Переключить аккаунт</string>
+    <string name="settings_add_account">Добавить аккаунт</string>
+    <string name="settings_study_account">Учебная запись</string>
+    <string name="settings_navigation">Панель навигации</string>
+    <string name="settings_navigation_experimental">Экспериментальная</string>
+    <string name="settings_navigation_traditional">Традиционная</string>
+    <string name="settings_icon_symbol">Значок</string>
+    <string name="settings_icon_background">Цвет фона</string>
+    <string name="settings_moodle_title">Аккаунт Moodle</string>
+    <string name="settings_loading">Загрузка…</string>
+    <string name="settings_connected">Подключён</string>
+    <string name="settings_not_connected">Не подключён</string>
+    <string name="settings_account_load_failed">Не удалось загрузить аккаунт</string>
+    <string name="settings_moodle_no_email">Moodle не предоставил почту аккаунта</string>
+    <string name="settings_disconnect_account">Отключить аккаунт</string>
+    <string name="settings_account_not_connected">Аккаунт не подключён</string>
+    <string name="settings_retry">Повторить</string>
+    <string name="settings_moodle_disconnect_title">Отключить Moodle?</string>
+    <string name="settings_moodle_disconnect_message">Подключение будет удалено из приложения. Для доступа к курсам потребуется войти снова.</string>
+    <string name="settings_disconnect">Отключить</string>
+    <string name="settings_cancel">Отмена</string>
+    <string name="settings_moodle_collapse">Свернуть Moodle</string>
+    <string name="settings_moodle_expand">Настройки аккаунта Moodle</string>
+</resources>

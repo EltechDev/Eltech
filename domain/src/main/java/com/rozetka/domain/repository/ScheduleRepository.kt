@@ -22,22 +22,12 @@ class ScheduleRepository(
 
     @RequiresPermission(Manifest.permission.ACCESS_NETWORK_STATE)
     fun getSchedule(groupTitle: String): Flow<Result<ScheduleModel>> = flow {
+        val cachedData = storage.getSchedule(groupTitle)?.takeUnless { it.isSession == true }
+        if (cachedData != null) {
+            emit(Result.success(cachedData))
+        }
         val userGroup = StringObject.groupName.trim()
         val isUserOwnGroup = userGroup.isNotEmpty() && groupTitle.trim().equals(userGroup, ignoreCase = true)
-
-        val cachedData = storage.getSchedule(groupTitle)
-        if (cachedData != null) {
-            val token = StringObject.ApiToken
-            val updatedCache = if (isUserOwnGroup && token.isNotBlank()) {
-                runCatching {
-                    projectActivityRepository.replacePDDiscipline(cachedData, token)
-                }.getOrDefault(cachedData)
-            } else {
-                cachedData
-            }
-            emit(Result.success(updatedCache))
-        }
-
         if (NetworkUtils.isNetworkAvailable(context)) {
             try {
                 val networkResponse = networkApi.getScheduleByGroup(groupTitle)
@@ -92,3 +82,4 @@ class ScheduleRepository(
 
     fun getScheduleOnlyNetwork(groupTitle: String): Flow<Result<ScheduleModel>> = getSchedule(groupTitle)
 }
+

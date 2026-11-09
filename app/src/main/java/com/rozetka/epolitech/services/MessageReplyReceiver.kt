@@ -20,10 +20,12 @@ class MessageReplyReceiver : BroadcastReceiver() {
                 val data = Data.Builder()
                     .putString("dialog_id", dialogId)
                     .putString("text", replyText)
+                    .putString("account_key", intent.getStringExtra("account_key"))
                     .putInt("notif_id", notifId)
                     .build()
 
                 val work = OneTimeWorkRequestBuilder<MessageSendWorker>()
+                    .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
                     .setInputData(data)
                     .build()
 

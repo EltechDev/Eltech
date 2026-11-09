@@ -8,7 +8,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 object Network {
-    const val  politechApiURL: String = "https://e.mospolytech.ru/old/lk_api.php"
+    const val  politechApiURL: String = "https://old-e.mospolytech.ru/lk_api.php"
 
 }
 fun generateRandomString(length: Int = 30): String {

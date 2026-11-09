@@ -8,6 +8,7 @@ import com.rozetka.domain.usecase.CalendarUseCase
 import com.rozetka.domain.repository.ScheduleRepository
 import com.rozetka.model.ScheduleModel
 import com.rozetka.presentation.R
+import com.rozetka.network.ext.toUserMessage
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +56,7 @@ class SessionScheduleViewModel(
             scheduleRepository.getSessionSchedule(group)
                 .catch { e ->
                     _uiState.value = SessionScheduleUiState.Error(
-                        application.getString(R.string.error_load_prefix, e.message)
+                        e.toUserMessage()
                     )
                 }
                 .collect { result ->
@@ -70,7 +71,7 @@ class SessionScheduleViewModel(
                     }
                     result.onFailure { throwable ->
                         _uiState.value = SessionScheduleUiState.Error(
-                            application.getString(R.string.error_load_prefix, throwable.message)
+                            throwable.toUserMessage()
                         )
                     }
                 }

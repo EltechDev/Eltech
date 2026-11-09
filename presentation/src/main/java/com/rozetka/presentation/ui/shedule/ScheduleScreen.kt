@@ -519,6 +519,9 @@ fun DaySchedule(
             animationSpec = tween(durationMillis = 300)
         )
 
+        val isTablet = LocalConfiguration.current.screenWidthDp >= 600
+        val fabBottomPadding = if (isTablet) 0.dp else 96.dp
+
         FloatingActionButton(
             onClick = {
                 if (!showFab) return@FloatingActionButton
@@ -528,7 +531,7 @@ fun DaySchedule(
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 96.dp)
+                .padding(end = 16.dp, bottom = fabBottomPadding)
                 .navigationBarsPadding()
                 .graphicsLayer {
                     this.translationX = translationX
