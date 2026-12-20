@@ -9,7 +9,6 @@ pluginManagement {
         }
         mavenCentral()
         gradlePluginPortal()
-        maven { setUrl("https://artifactory-external.vkpartner.ru/artifactory/maven/") }
     }
 }
 plugins {
@@ -20,7 +19,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { setUrl("https://artifactory-external.vkpartner.ru/artifactory/maven/") }
+        maven { url = uri("https://nexus-external.rustore.ru/repository/maven-rustore-exposed") }
         maven { url = uri("https://jitpack.io") }
         // Репозитории, которые Kotlin/Wasm-плагин иначе добавляет на уровне проекта.
         ivy("https://nodejs.org/dist") {
