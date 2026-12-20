@@ -33,6 +33,7 @@ android {
 }
 
 dependencies {
+    api(project(":shared"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.core.ktx)
     testImplementation(libs.junit)

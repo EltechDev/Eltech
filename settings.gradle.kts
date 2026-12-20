@@ -52,4 +52,5 @@ include(":data")
 include(":presentation")
 include(":network")
 include(":model")
+include(":shared")
 
