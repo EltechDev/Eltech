@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">online.mospolytech.ru</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+    <domain-config>
+        <domain includeSubdomains="true">e.mospolytech.ru</domain>
+        <domain includeSubdomains="true">old-e.mospolytech.ru</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/mospolytech_cert" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
